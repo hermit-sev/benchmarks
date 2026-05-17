@@ -1,33 +1,33 @@
-use std::net::TcpListener;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
-use std::time::Instant;
+mod benchmarks;
+mod cli;
+mod criterion_runner;
+mod hypervisor;
+mod result;
 
-fn main() -> std::io::Result<()> {
-    let listener = TcpListener::bind("0.0.0.0:8008").unwrap();
+use anyhow::Context;
+use clap::Parser;
 
-    let boot_start = Instant::now();
+use cli::{Cli, Command};
+use result::BenchmarkResult;
 
-    let mut child = Command::new("qemu-system-x86_64")
-    .args([
-        "-enable-kvm",
-        "-cpu", "host",
-        "-machine", "type=q35",
-        "-m", "2G",
-        "-netdev", "id=net00,type=user",
-        "-device", "virtio-net-pci,netdev=net00",
-        "-drive", "if=virtio,format=qcow2,file=./alma-test.qcow2",
-    ]).spawn()?;
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
 
-    let (stream, _addr) = listener.accept().unwrap();
-    let elapsed = boot_start.elapsed();
-
-    let reader = BufReader::new(&stream);
-    for line in reader.lines() {
-        println!("Message received: {:?}, the boot took {elapsed:?}", line.unwrap());
+    match cli.command {
+        Command::Run(args) => {
+            let benchmark_result = benchmarks::run(&args)?;
+            let path = BenchmarkResult::default_output_path(
+                &args.out_dir,
+                &benchmark_result.benchmark,
+                &benchmark_result.platform,
+                benchmark_result.concurrency,
+            );
+            benchmark_result
+                .export(&path)
+                .with_context(|| format!("export results to {}", path.display()))?;
+            println!("wrote {}", path.display());
+        }
     }
-
-    child.kill().unwrap();
 
     Ok(())
 }

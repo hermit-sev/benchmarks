@@ -1,0 +1,142 @@
+# Hypervisor benchmarking Makefile
+# Guest images and hypervisor binaries are produced from external repositories.
+
+UHYVE_REPO ?= ../uhyve
+UHYVE_BIN := build/uhyve/uhyve
+
+HELLO_ITERATIONS ?= 20
+PYTHON_ITERATIONS ?= 10
+SCALING_ITERATIONS ?= 5
+SCALING_CONCURRENCY := 1 2 4 8
+MEMORY_ITERATIONS ?= 10
+NETWORK_ITERATIONS ?= 5
+OUT_DIR ?= results
+
+.PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
+	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
+	images/minimal-linux.qcow2
+
+all: bench-all
+
+check-deps:
+	@command -v cargo >/dev/null || (echo "cargo missing" && exit 1)
+	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
+
+# --- build/uhyve ---
+
+build/uhyve/uhyve: $(UHYVE_REPO)/Cargo.toml
+	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
+	@mkdir -p build/uhyve
+	cp $(UHYVE_REPO)/target/release/uhyve $@
+
+# --- images/ (override recipes when wiring external guest repos) ---
+
+images/hello-hermit:
+	@echo "Build images/hello-hermit from your Hermit guest repo and touch or copy the artifact here."
+	@test -e $@ || (echo "missing $@ — add a recipe or create the file" && exit 1)
+
+images/python-hermit:
+	@echo "Build images/python-hermit from your Hermit python guest repo."
+	@test -e $@ || (echo "missing $@ — add a recipe or create the file" && exit 1)
+
+images/alma-linux.qcow2:
+	@test -e $@ || (echo "missing $@ — place Alma Linux qcow2 here" && exit 1)
+
+images/linux-python.qcow2:
+	@test -e $@ || (echo "missing $@ — place Linux python qcow2 here" && exit 1)
+
+images/minimal-linux.qcow2:
+	@test -e $@ || (echo "missing $@ — place minimal Linux qcow2 here" && exit 1)
+
+# --- hello_world_roundtrip ---
+
+bench-hello-uhyve-hermit: build/uhyve/uhyve images/hello-hermit
+	cargo run --release -- run \
+	  --platform uhyve-hermit \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --hermit-image images/hello-hermit \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-uhyve-snapshot-hermit: build/uhyve/uhyve images/hello-hermit
+	cargo run --release -- run \
+	  --platform uhyve-snapshot-hermit \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --hermit-image images/hello-hermit \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-qemu-alma: images/alma-linux.qcow2
+	cargo run --release -- run \
+	  --platform qemu-alma-linux \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --disk images/alma-linux.qcow2 \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-world: bench-hello-uhyve-hermit bench-hello-qemu-alma
+
+# --- python_roundtrip ---
+
+bench-python-uhyve-hermit: build/uhyve/uhyve images/python-hermit
+	cargo run --release -- run \
+	  --platform uhyve-hermit \
+	  --benchmark python-roundtrip \
+	  --iterations $(PYTHON_ITERATIONS) \
+	  --hermit-image images/python-hermit \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --out-dir $(OUT_DIR)
+
+bench-python-qemu-alma: images/linux-python.qcow2
+	cargo run --release -- run \
+	  --platform qemu-alma-linux \
+	  --benchmark python-roundtrip \
+	  --iterations $(PYTHON_ITERATIONS) \
+	  --disk images/linux-python.qcow2 \
+	  --out-dir $(OUT_DIR)
+
+bench-python: bench-python-uhyve-hermit bench-python-qemu-alma
+
+# --- scaling (dynamic targets per concurrency) ---
+
+define bench_scaling_n
+bench-scaling-$(2)-n$(1): images/alma-linux.qcow2
+	cargo run --release -- run \
+	  --platform $(2) \
+	  --benchmark scaling \
+	  --concurrency $(1) \
+	  --iterations $(SCALING_ITERATIONS) \
+	  --disk images/alma-linux.qcow2 \
+	  --out-dir $(OUT_DIR)
+endef
+
+$(foreach n,$(SCALING_CONCURRENCY),$(eval $(call bench_scaling_n,$(n),qemu-alma-linux)))
+
+SCALING_QEMU_ALMA_TARGETS := $(foreach n,$(SCALING_CONCURRENCY),bench-scaling-qemu-alma-linux-n$(n))
+bench-scaling-qemu-alma: $(SCALING_QEMU_ALMA_TARGETS)
+
+bench-scaling: bench-scaling-qemu-alma
+
+# --- memory_overhead ---
+
+bench-memory-qemu-alma: images/alma-linux.qcow2
+	cargo run --release -- run \
+	  --platform qemu-alma-linux \
+	  --benchmark memory-overhead \
+	  --iterations $(MEMORY_ITERATIONS) \
+	  --disk images/alma-linux.qcow2 \
+	  --out-dir $(OUT_DIR)
+
+# --- network_throughput (not yet implemented in hyperbench) ---
+
+bench-network-qemu-alma: images/alma-linux.qcow2
+	cargo run --release -- run \
+	  --platform qemu-alma-linux \
+	  --benchmark network-throughput \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --disk images/alma-linux.qcow2 \
+	  --out-dir $(OUT_DIR)
+
+bench-all: bench-hello-world bench-python bench-scaling bench-memory-qemu-alma
