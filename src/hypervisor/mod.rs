@@ -6,7 +6,7 @@ mod qemu_microvm;
 mod uhyve;
 
 use std::fmt::Debug;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Child;
 
 use anyhow::{bail, Result};
@@ -59,18 +59,17 @@ impl Platform {
 }
 
 #[derive(Debug, Clone)]
+pub enum GuestImage {
+    HermitImage(PathBuf),
+    LinuxImage(PathBuf),
+    LinuxElf(PathBuf),
+}
+
+#[derive(Debug, Clone)]
 pub struct SpawnOpts {
     pub hypervisor_bin: Option<PathBuf>,
     pub memory_mb: u32,
-}
-
-impl Default for SpawnOpts {
-    fn default() -> Self {
-        Self {
-            hypervisor_bin: None,
-            memory_mb: 2048,
-        }
-    }
+    pub guest: GuestImage,
 }
 
 pub struct VmProcess {
@@ -85,12 +84,7 @@ impl Drop for VmProcess {
 }
 
 pub trait HypervisorBackend: Debug {
-    fn can_run_hermit(&self) -> bool;
-    fn can_run_linux(&self) -> bool;
-
-    fn spawn_hermit_image(&self, app: &Path, opts: &SpawnOpts) -> Result<VmProcess>;
-    fn spawn_linux_image(&self, disk: &Path, opts: &SpawnOpts) -> Result<VmProcess>;
-    fn spawn_linux_elf(&self, kernel: &Path, opts: &SpawnOpts) -> Result<VmProcess>;
+    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess>;
 }
 
 pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn HypervisorBackend>> {

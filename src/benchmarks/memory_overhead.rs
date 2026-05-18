@@ -8,7 +8,6 @@ use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
-use crate::benchmarks::spawn_guest;
 
 const LISTEN_PORT: u16 = 8008;
 
@@ -22,11 +21,11 @@ impl Benchmark for MemoryOverhead {
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
         let platform = args.platform()?;
         let backend = args.backend()?;
-        let opts = args.spawn_opts();
+        let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&platform, args.concurrency);
         let samples = criterion_runner::measure_values(&name, args.iterations, || {
-            one_iteration(backend.as_ref(), args, &opts)
+            one_iteration(backend.as_ref(), &opts)
         })?;
 
         Ok(Self::into_result(
@@ -41,13 +40,12 @@ impl Benchmark for MemoryOverhead {
 
 fn one_iteration(
     backend: &dyn crate::hypervisor::HypervisorBackend,
-    args: &RunArgs,
     opts: &crate::hypervisor::SpawnOpts,
 ) -> Result<f64> {
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
         .context("bind TCP listener for memory_overhead")?;
 
-    let vm = spawn_guest(backend, args, opts)?;
+    let vm = backend.spawn(opts)?;
     let pid = vm.child.id();
 
     let (stream, _) = listener.accept().context("wait for guest ready")?;

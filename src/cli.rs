@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 
-use crate::hypervisor::{from_platform, HypervisorBackend, Platform, SpawnOpts};
+use crate::hypervisor::{from_platform, GuestImage, HypervisorBackend, Platform, SpawnOpts};
 use clap::{Parser, Subcommand};
 
 pub use crate::benchmarks::BenchmarkKind;
@@ -53,16 +53,27 @@ impl RunArgs {
         Platform::parse(&self.platform)
     }
 
-    pub(crate) fn spawn_opts(&self) -> SpawnOpts {
-        SpawnOpts {
+    pub(crate) fn spawn_opts(&self) -> Result<SpawnOpts> {
+        let guest = if let Some(path) = &self.hermit_image {
+            GuestImage::HermitImage(path.clone())
+        } else if let Some(path) = &self.disk {
+            GuestImage::LinuxImage(path.clone())
+        } else if let Some(path) = &self.linux_elf {
+            GuestImage::LinuxElf(path.clone())
+        } else {
+            bail!("one of --hermit-image, --disk, or --linux-elf is required");
+        };
+
+        Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),
             memory_mb: 2048,
-        }
+            guest,
+        })
     }
 
     pub(crate) fn backend(&self) -> Result<Box<dyn HypervisorBackend>> {
         let platform = self.platform()?;
-        let opts = self.spawn_opts();
+        let opts = self.spawn_opts()?;
         from_platform(platform, &opts)
     }
 }

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use anyhow::Result;
 
 use crate::cli::RunArgs;
@@ -16,12 +18,16 @@ impl Benchmark for HelloWorldRoundtrip {
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
         let platform = args.platform()?;
         let backend = args.backend()?;
-        let opts = args.spawn_opts();
+        let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&platform, args.concurrency);
         let samples = criterion_runner::measure(&name, args.iterations, || {
-            panic!("not implemented");
-            // tcp_roundtrip_iteration(backend.as_ref(), args, &opts)
+            Ok({
+                let start = Instant::now();
+                let mut vm = backend.spawn(&opts).unwrap();
+                vm.child.wait().unwrap();
+                start.elapsed()
+            })
         })?;
 
         Ok(Self::into_result(

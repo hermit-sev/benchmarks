@@ -9,7 +9,6 @@ use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
-use crate::benchmarks::spawn_guest;
 
 const LISTEN_PORT: u16 = 8008;
 
@@ -27,11 +26,11 @@ impl Benchmark for Scaling {
 
         let platform = args.platform()?;
         let backend = args.backend()?;
-        let opts = args.spawn_opts();
+        let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&platform, Some(concurrency));
         let samples = criterion_runner::measure(&name, args.iterations, || {
-            scaling_iteration(backend.as_ref(), args, &opts, concurrency)
+            scaling_iteration(backend.as_ref(), &opts, concurrency)
         })?;
 
         Ok(Self::into_result(
@@ -46,7 +45,6 @@ impl Benchmark for Scaling {
 
 fn scaling_iteration(
     backend: &dyn crate::hypervisor::HypervisorBackend,
-    args: &RunArgs,
     opts: &crate::hypervisor::SpawnOpts,
     concurrency: usize,
 ) -> Result<Duration> {
@@ -59,7 +57,7 @@ fn scaling_iteration(
 
     let start = Instant::now();
     let vms: Vec<_> = (0..concurrency)
-        .map(|_| spawn_guest(backend, args, opts))
+        .map(|_| backend.spawn(opts))
         .collect::<Result<_>>()?;
 
     for i in 0..concurrency {

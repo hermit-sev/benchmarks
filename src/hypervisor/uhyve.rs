@@ -1,9 +1,8 @@
-use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-use super::{HypervisorBackend, SpawnOpts, VmProcess};
+use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
 pub struct UhyveBackend {
@@ -22,41 +21,32 @@ impl UhyveBackend {
 }
 
 impl HypervisorBackend for UhyveBackend {
-    fn can_run_hermit(&self) -> bool {
-        true
-    }
+    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+        match &opts.guest {
+            GuestImage::HermitImage(app) => {
+                let mut cmd = Command::new(&self.binary);
+                cmd.arg(app);
+                cmd.arg("-m").arg(format!("{}Mi", opts.memory_mb));
+                cmd.arg("--file-isolation=none");
+                cmd.stdout(Stdio::null());
 
-    fn can_run_linux(&self) -> bool {
-        false
-    }
+                // if self.snapshot {
+                //     cmd.arg("--snapshot");
+                // }
 
-    fn spawn_hermit_image(&self, app: &Path, opts: &SpawnOpts) -> Result<VmProcess> {
-        let mut cmd = Command::new(&self.binary);
-        cmd.arg(app);
-        cmd.arg("-m").arg(format!("{}M", opts.memory_mb));
+                // println!("spawn: {:?}", cmd);
+                let child = cmd.spawn().with_context(|| {
+                    format!(
+                        "spawn {} with hermit image {}",
+                        self.binary.display(),
+                        app.display()
+                    )
+                })?;
 
-        // if self.snapshot {
-        //     cmd.arg("--snapshot");
-        // }
-
-        let _ = opts;
-
-        let child = cmd.spawn().with_context(|| {
-            format!(
-                "spawn {} with hermit image {}",
-                self.binary.display(),
-                app.display()
-            )
-        })?;
-
-        Ok(VmProcess { child })
-    }
-
-    fn spawn_linux_image(&self, _disk: &Path, _opts: &SpawnOpts) -> Result<VmProcess> {
-        bail!("uhyve does not support Linux disk images");
-    }
-
-    fn spawn_linux_elf(&self, _kernel: &Path, _opts: &SpawnOpts) -> Result<VmProcess> {
-        bail!("uhyve does not support linux-elf boot");
+                Ok(VmProcess { child })
+            }
+            GuestImage::LinuxImage(_) => bail!("uhyve does not support Linux disk images"),
+            GuestImage::LinuxElf(_) => bail!("uhyve does not support linux-elf boot"),
+        }
     }
 }
