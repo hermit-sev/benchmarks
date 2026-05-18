@@ -1,5 +1,5 @@
 mod benchmark;
-mod hello_world_roundtrip;
+mod hello_world_duration;
 mod memory_overhead;
 mod network_throughput;
 mod python_roundtrip;
@@ -14,7 +14,7 @@ use crate::result::BenchmarkResult;
 
 pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
     use benchmark::Benchmark;
-    use hello_world_roundtrip::HelloWorldRoundtrip;
+    use hello_world_duration::HelloWorldRoundtrip;
     use memory_overhead::MemoryOverhead;
     use network_throughput::NetworkThroughput;
     use python_roundtrip::PythonRoundtrip;

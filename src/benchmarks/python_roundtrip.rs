@@ -15,8 +15,8 @@ impl Benchmark for PythonRoundtrip {
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
         let platform = args.platform()?;
-        let backend = args.backend()?;
-        let opts = args.spawn_opts()?;
+        // let backend = args.backend()?;
+        // let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&platform, args.concurrency);
         let samples = criterion_runner::measure(&name, args.iterations, || {

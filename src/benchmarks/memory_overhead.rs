@@ -46,7 +46,9 @@ fn one_iteration(
         .context("bind TCP listener for memory_overhead")?;
 
     let vm = backend.spawn(opts)?;
-    let pid = vm.child.id();
+    let pid = vm
+        .pid()
+        .context("memory_overhead requires a process-based hypervisor")?;
 
     let (stream, _) = listener.accept().context("wait for guest ready")?;
     let mut reader = BufReader::new(stream);

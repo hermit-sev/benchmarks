@@ -6,17 +6,16 @@ use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
 pub struct UhyveBackend {
-    snapshot: bool,
     binary: std::path::PathBuf,
 }
 impl UhyveBackend {
-    pub fn new(snapshot: bool, opts: &SpawnOpts) -> Result<Self> {
+    pub fn new(opts: &SpawnOpts) -> Result<Self> {
         let binary = opts
             .hypervisor_bin
             .clone()
             .ok_or_else(|| anyhow::anyhow!("--hypervisor-bin is required for uhyve platforms"))?;
 
-        Ok(Self { snapshot, binary })
+        Ok(Self { binary })
     }
 }
 
@@ -30,11 +29,6 @@ impl HypervisorBackend for UhyveBackend {
                 cmd.arg("--file-isolation=none");
                 cmd.stdout(Stdio::null());
 
-                // if self.snapshot {
-                //     cmd.arg("--snapshot");
-                // }
-
-                // println!("spawn: {:?}", cmd);
                 let child = cmd.spawn().with_context(|| {
                     format!(
                         "spawn {} with hermit image {}",
@@ -43,7 +37,7 @@ impl HypervisorBackend for UhyveBackend {
                     )
                 })?;
 
-                Ok(VmProcess { child })
+                Ok(VmProcess::Process(child))
             }
             GuestImage::LinuxImage(_) => bail!("uhyve does not support Linux disk images"),
             GuestImage::LinuxElf(_) => bail!("uhyve does not support linux-elf boot"),

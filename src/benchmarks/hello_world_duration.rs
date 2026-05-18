@@ -24,8 +24,7 @@ impl Benchmark for HelloWorldRoundtrip {
         let samples = criterion_runner::measure(&name, args.iterations, || {
             Ok({
                 let start = Instant::now();
-                let mut vm = backend.spawn(&opts).unwrap();
-                vm.child.wait().unwrap();
+                backend.spawn(&opts)?.wait()?;
                 start.elapsed()
             })
         })?;

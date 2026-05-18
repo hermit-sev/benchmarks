@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use crate::benchmarks::{
-    hello_world_roundtrip::HelloWorldRoundtrip, memory_overhead::MemoryOverhead,
+    hello_world_duration::HelloWorldRoundtrip, memory_overhead::MemoryOverhead,
     network_throughput::NetworkThroughput, python_roundtrip::PythonRoundtrip, scaling::Scaling,
 };
 use crate::cli::RunArgs;

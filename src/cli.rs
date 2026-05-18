@@ -36,6 +36,10 @@ pub struct RunArgs {
     #[arg(long)]
     pub hermit_image: Option<PathBuf>,
 
+    /// Hermit loader binary for `qemu-hermit` (QEMU `-kernel`).
+    #[arg(long)]
+    pub loader: Option<PathBuf>,
+
     #[arg(long)]
     pub disk: Option<PathBuf>,
 
@@ -64,10 +68,24 @@ impl RunArgs {
             bail!("one of --hermit-image, --disk, or --linux-elf is required");
         };
 
+        if self.loader.is_some() {
+            let platform = self.platform()?;
+            let loader_used = matches!(platform, Platform::QemuHermit)
+                && matches!(guest, GuestImage::HermitImage(_));
+            if !loader_used {
+                eprintln!(
+                    "warning: --loader is ignored for platform `{}` (only used with qemu-hermit and --hermit-image)",
+                    platform.slug(),
+                );
+            }
+        }
+
         Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),
+            nr_cpus: 1,
             memory_mb: 2048,
             guest,
+            loader: self.loader.clone(),
         })
     }
 

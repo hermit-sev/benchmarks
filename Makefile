@@ -4,7 +4,7 @@
 UHYVE_REPO ?= ./uhyve
 UHYVE_BIN := ./uhyve/target/release/uhyve
 
-HELLO_ITERATIONS ?= 20
+HELLO_ITERATIONS ?= 10
 PYTHON_ITERATIONS ?= 10
 SCALING_ITERATIONS ?= 5
 SCALING_CONCURRENCY := 1 2 4 8
@@ -14,7 +14,7 @@ OUT_DIR ?= results
 
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
-	images/minimal-linux.qcow2
+	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit
 
 all: bench-all
 
@@ -23,21 +23,24 @@ check-deps:
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
 
-# --- build/uhyve ---
+# --- uhyve ---
 
 $(UHYVE_BIN): # $(UHYVE_REPO)/Cargo.toml
 	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
 
 uhyve: $(UHYVE_BIN)
 
-# --- images/ (override recipes when wiring external guest repos) ---
+# --- images ---
 
 images/hello-hermit:
 	@echo "Building images/hello-hermit"
 	cd images/hello-world && cargo build --release --target x86_64-unknown-hermit
-	cd -
-	pwd
-	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
+	cp images/target/x86_64-unknown-hermit/release/hello-world $@
+
+images/hello-hermit-snapshot:
+	@echo "Building images/hello-hermit"
+	cd images/hello-world-snapshot && cargo build --release --target x86_64-unknown-hermit
+	cp images/target/x86_64-unknown-hermit/release/hello-world-snapshot $@
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -52,7 +55,15 @@ images/linux-python.qcow2:
 images/minimal-linux.qcow2:
 	@test -e $@ || (echo "missing $@ — place minimal Linux qcow2 here" && exit 1)
 
-# --- hello_world_roundtrip ---
+images/hermit-loader-x86_64:
+	@echo "Downloading hermit-loader-x86_64 to $@..."
+	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64 -O $@
+
+images/hermit-loader-x86_64-fc:
+	@echo "Downloading hermit-loader-x86_64-fc to $@..."
+	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64-fc -O $@
+
+# --- hello_world_duration ---
 
 bench-hello-uhyve-hermit: $(UHYVE_BIN) images/hello-hermit
 	cargo run --release -- run \
@@ -63,13 +74,22 @@ bench-hello-uhyve-hermit: $(UHYVE_BIN) images/hello-hermit
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-dir $(OUT_DIR)
 
-bench-hello-uhyve-snapshot-hermit: $(UHYVE_BIN) images/hello-hermit
+bench-hello-uhyve-snapshot-hermit: $(UHYVE_BIN) images/hello-hermit-snapshot
 	cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark hello-world-roundtrip \
 	  --iterations $(HELLO_ITERATIONS) \
-	  --hermit-image images/hello-hermit \
+	  --hermit-image images/hello-hermit-snapshot \
 	  --hypervisor-bin $(UHYVE_BIN) \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-qemu-hermit: images/hello-hermit images/hermit-loader-x86_64
+	cargo run --release -- run \
+	  --platform qemu-hermit \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --hermit-image images/hello-hermit \
+	  --loader images/hermit-loader-x86_64 \
 	  --out-dir $(OUT_DIR)
 
 bench-hello-qemu-alma: images/alma-linux.qcow2

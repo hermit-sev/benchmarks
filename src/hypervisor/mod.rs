@@ -4,12 +4,14 @@ mod libkrun;
 mod qemu;
 mod qemu_microvm;
 mod uhyve;
+mod uhyve_snapshot;
 
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::process::Child;
+use std::thread::JoinHandle;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 
 pub use qemu::QemuBackend;
 pub use uhyve::UhyveBackend;
@@ -68,18 +70,53 @@ pub enum GuestImage {
 #[derive(Debug, Clone)]
 pub struct SpawnOpts {
     pub hypervisor_bin: Option<PathBuf>,
+    pub nr_cpus: usize,
     pub memory_mb: u32,
     pub guest: GuestImage,
+    /// Hermit loader for QEMU
+    pub loader: Option<PathBuf>,
 }
 
-pub struct VmProcess {
-    pub child: Child,
+pub enum VmProcess {
+    Process(Child),
+    Thread(JoinHandle<()>),
 }
+impl VmProcess {
+    /// Block until the guest has finished.
+    pub fn wait(self) -> Result<()> {
+        match self {
+            VmProcess::Process(mut child) => {
+                child.wait().context("wait for guest process")?;
+                Ok(())
+            }
+            VmProcess::Thread(handle) => {
+                handle
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("guest thread panicked"))?;
+                Ok(())
+            }
+        }
+    }
 
-impl Drop for VmProcess {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    // pub fn kill(self) -> Result<()> {
+    //     match self {
+    //         VmProcess::Process(mut child) => {
+    //             child.kill().context("kill guest process")?;
+    //             Ok(())
+    //         }
+    //         VmProcess::Thread(_handle) => {
+    //             // TODO: kill guest thread or investigate if necessary
+    //             Ok(())
+    //         }
+    //     }
+    // }
+
+    /// OS process id when the guest runs as a child process.
+    pub fn pid(&self) -> Option<u32> {
+        match self {
+            VmProcess::Process(child) => Some(child.id()),
+            VmProcess::Thread(_) => None,
+        }
     }
 }
 
@@ -88,17 +125,15 @@ pub trait HypervisorBackend: Debug {
 }
 
 pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn HypervisorBackend>> {
-    match platform {
-        Platform::UhyveHermit => Ok(Box::new(UhyveBackend::new(false, opts)?)),
-        Platform::UhyveSnapshotHermit => Ok(Box::new(UhyveBackend::new(true, opts)?)),
-        Platform::QemuHermit => Ok(Box::new(QemuBackend::hermit()?)),
-        Platform::QemuAlmaLinux => Ok(Box::new(QemuBackend::alma_linux()?)),
-        Platform::QemuMinimalLinux => Ok(Box::new(QemuBackend::minimal_linux()?)),
-        Platform::QemuMicrovmMinimalLinux => Ok(Box::new(qemu_microvm::QemuMicrovmBackend)),
-        Platform::FirecrackerMinimalLinux => Ok(Box::new(firecracker::FirecrackerBackend)),
-        Platform::CloudHypervisorAlmaLinux => {
-            Ok(Box::new(cloud_hypervisor::CloudHypervisorBackend))
-        }
-        Platform::LibkrunAlmaLinux => Ok(Box::new(libkrun::LibkrunBackend)),
-    }
+    Ok(match platform {
+        Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
+        Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
+        Platform::QemuHermit => Box::new(QemuBackend::hermit()?),
+        Platform::QemuAlmaLinux => Box::new(QemuBackend::alma_linux()?),
+        Platform::QemuMinimalLinux => Box::new(QemuBackend::minimal_linux()?),
+        Platform::QemuMicrovmMinimalLinux => Box::new(qemu_microvm::QemuMicrovmBackend),
+        Platform::FirecrackerMinimalLinux => Box::new(firecracker::FirecrackerBackend),
+        Platform::CloudHypervisorAlmaLinux => Box::new(cloud_hypervisor::CloudHypervisorBackend),
+        Platform::LibkrunAlmaLinux => Box::new(libkrun::LibkrunBackend),
+    })
 }
