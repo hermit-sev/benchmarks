@@ -1,8 +1,8 @@
 # Hypervisor benchmarking Makefile
 # Guest images and hypervisor binaries are produced from external repositories.
 
-UHYVE_REPO ?= ../uhyve
-UHYVE_BIN := build/uhyve/uhyve
+UHYVE_REPO ?= ./uhyve
+UHYVE_BIN := ./uhyve/target/release/uhyve
 
 HELLO_ITERATIONS ?= 20
 PYTHON_ITERATIONS ?= 10
@@ -22,18 +22,22 @@ check-deps:
 	@command -v cargo >/dev/null || (echo "cargo missing" && exit 1)
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
+
 # --- build/uhyve ---
 
-build/uhyve/uhyve: $(UHYVE_REPO)/Cargo.toml
+$(UHYVE_BIN): # $(UHYVE_REPO)/Cargo.toml
 	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
-	@mkdir -p build/uhyve
-	cp $(UHYVE_REPO)/target/release/uhyve $@
+
+uhyve: $(UHYVE_BIN)
 
 # --- images/ (override recipes when wiring external guest repos) ---
 
 images/hello-hermit:
-	@echo "Build images/hello-hermit from your Hermit guest repo and touch or copy the artifact here."
-	@test -e $@ || (echo "missing $@ — add a recipe or create the file" && exit 1)
+	@echo "Building images/hello-hermit"
+	cd images/hello-world && cargo build --release --target x86_64-unknown-hermit
+	cd -
+	pwd
+	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -50,7 +54,7 @@ images/minimal-linux.qcow2:
 
 # --- hello_world_roundtrip ---
 
-bench-hello-uhyve-hermit: build/uhyve/uhyve images/hello-hermit
+bench-hello-uhyve-hermit: $(UHYVE_BIN) images/hello-hermit
 	cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark hello-world-roundtrip \
@@ -59,7 +63,7 @@ bench-hello-uhyve-hermit: build/uhyve/uhyve images/hello-hermit
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-dir $(OUT_DIR)
 
-bench-hello-uhyve-snapshot-hermit: build/uhyve/uhyve images/hello-hermit
+bench-hello-uhyve-snapshot-hermit: $(UHYVE_BIN) images/hello-hermit
 	cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark hello-world-roundtrip \
