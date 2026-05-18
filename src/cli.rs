@@ -1,6 +1,11 @@
 use std::path::PathBuf;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use anyhow::Result;
+
+use crate::hypervisor::{from_platform, HypervisorBackend, Platform, SpawnOpts};
+use clap::{Parser, Subcommand};
+
+pub use crate::benchmarks::BenchmarkKind;
 
 #[derive(Parser)]
 #[command(name = "hyperbench", about = "Hypervisor benchmarking harness")]
@@ -12,27 +17,6 @@ pub struct Cli {
 #[derive(Subcommand)]
 pub enum Command {
     Run(RunArgs),
-}
-
-#[derive(Clone, Copy, Debug, ValueEnum)]
-pub enum BenchmarkKind {
-    HelloWorldRoundtrip,
-    PythonRoundtrip,
-    Scaling,
-    MemoryOverhead,
-    NetworkThroughput,
-}
-
-impl BenchmarkKind {
-    pub fn slug(self) -> &'static str {
-        match self {
-            Self::HelloWorldRoundtrip => "hello_world_roundtrip",
-            Self::PythonRoundtrip => "python_roundtrip",
-            Self::Scaling => "scaling",
-            Self::MemoryOverhead => "memory_overhead",
-            Self::NetworkThroughput => "network_throughput",
-        }
-    }
 }
 
 #[derive(Parser, Clone)]
@@ -63,4 +47,22 @@ pub struct RunArgs {
 
     #[arg(long)]
     pub hypervisor_bin: Option<PathBuf>,
+}
+impl RunArgs {
+    pub(crate) fn platform(&self) -> Result<Platform> {
+        Platform::parse(&self.platform)
+    }
+
+    pub(crate) fn spawn_opts(&self) -> SpawnOpts {
+        SpawnOpts {
+            hypervisor_bin: self.hypervisor_bin.clone(),
+            memory_mb: 2048,
+        }
+    }
+
+    pub(crate) fn backend(&self) -> Result<Box<dyn HypervisorBackend>> {
+        let platform = self.platform()?;
+        let opts = self.spawn_opts();
+        from_platform(platform, &opts)
+    }
 }

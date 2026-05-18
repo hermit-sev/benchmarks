@@ -4,6 +4,7 @@ use anyhow::bail;
 
 use super::{HypervisorBackend, SpawnOpts, VmProcess};
 
+#[derive(Debug)]
 pub struct QemuMicrovmBackend;
 
 impl HypervisorBackend for QemuMicrovmBackend {

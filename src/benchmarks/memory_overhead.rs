@@ -1,37 +1,42 @@
+use anyhow::{Context, Result};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener};
-use std::time::Instant;
-
-use anyhow::{Context, Result};
 
 use crate::cli::RunArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
-use super::{backend, platform, spawn_guest, spawn_opts};
+use super::benchmark::Benchmark;
+use crate::benchmarks::spawn_guest;
 
 const LISTEN_PORT: u16 = 8008;
 
-pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
-    let platform = platform(args)?;
-    let backend = backend(args)?;
-    let opts = spawn_opts(args);
-    let benchmark = args.benchmark.slug();
+pub struct MemoryOverhead;
 
-    let name = format!("{benchmark}__{}", platform.slug());
-    let samples = criterion_runner::measure_values(&name, args.iterations, || {
-        one_iteration(backend.as_ref(), args, &opts)
-    })?;
+impl Benchmark for MemoryOverhead {
+    fn slug() -> &'static str {
+        "memory_overhead"
+    }
 
-    Ok(BenchmarkResult::from_samples(
-        benchmark,
-        platform.slug(),
-        "bytes",
-        args.iterations,
-        samples,
-        args.concurrency,
-    ))
+    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+        let platform = args.platform()?;
+        let backend = args.backend()?;
+        let opts = args.spawn_opts();
+
+        let name = Self::criterion_name(&platform, args.concurrency);
+        let samples = criterion_runner::measure_values(&name, args.iterations, || {
+            one_iteration(backend.as_ref(), args, &opts)
+        })?;
+
+        Ok(Self::into_result(
+            platform,
+            "bytes",
+            args.iterations,
+            samples,
+            args.concurrency,
+        ))
+    }
 }
 
 fn one_iteration(
@@ -42,7 +47,6 @@ fn one_iteration(
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
         .context("bind TCP listener for memory_overhead")?;
 
-    let _start = Instant::now();
     let vm = spawn_guest(backend, args, opts)?;
     let pid = vm.child.id();
 

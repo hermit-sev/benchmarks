@@ -5,6 +5,7 @@ mod qemu;
 mod qemu_microvm;
 mod uhyve;
 
+use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 
@@ -83,7 +84,7 @@ impl Drop for VmProcess {
     }
 }
 
-pub trait HypervisorBackend {
+pub trait HypervisorBackend: Debug {
     fn can_run_hermit(&self) -> bool;
     fn can_run_linux(&self) -> bool;
 
@@ -101,7 +102,9 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::QemuMinimalLinux => Ok(Box::new(QemuBackend::minimal_linux()?)),
         Platform::QemuMicrovmMinimalLinux => Ok(Box::new(qemu_microvm::QemuMicrovmBackend)),
         Platform::FirecrackerMinimalLinux => Ok(Box::new(firecracker::FirecrackerBackend)),
-        Platform::CloudHypervisorAlmaLinux => Ok(Box::new(cloud_hypervisor::CloudHypervisorBackend)),
+        Platform::CloudHypervisorAlmaLinux => {
+            Ok(Box::new(cloud_hypervisor::CloudHypervisorBackend))
+        }
         Platform::LibkrunAlmaLinux => Ok(Box::new(libkrun::LibkrunBackend)),
     }
 }

@@ -4,26 +4,32 @@ use crate::cli::RunArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
-use super::{backend, platform, spawn_opts};
-use super::roundtrip::tcp_roundtrip_iteration;
+use super::benchmark::Benchmark;
 
-pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
-    let platform = platform(args)?;
-    let backend = backend(args)?;
-    let opts = spawn_opts(args);
-    let benchmark = args.benchmark.slug();
+pub struct PythonRoundtrip;
 
-    let name = format!("{benchmark}__{}", platform.slug());
-    let samples = criterion_runner::measure(&name, args.iterations, || {
-        tcp_roundtrip_iteration(backend.as_ref(), args, &opts)
-    })?;
+impl Benchmark for PythonRoundtrip {
+    fn slug() -> &'static str {
+        "python_roundtrip"
+    }
 
-    Ok(BenchmarkResult::from_samples(
-        benchmark,
-        platform.slug(),
-        "seconds",
-        args.iterations,
-        samples,
-        args.concurrency,
-    ))
+    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+        let platform = args.platform()?;
+        let backend = args.backend()?;
+        let opts = args.spawn_opts();
+
+        let name = Self::criterion_name(&platform, args.concurrency);
+        let samples = criterion_runner::measure(&name, args.iterations, || {
+            unimplemented!()
+            // tcp_roundtrip_iteration(backend.as_ref(), args, &opts)
+        })?;
+
+        Ok(Self::into_result(
+            platform,
+            "seconds",
+            args.iterations,
+            samples,
+            args.concurrency,
+        ))
+    }
 }

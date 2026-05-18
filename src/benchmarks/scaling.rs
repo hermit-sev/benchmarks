@@ -8,33 +8,40 @@ use crate::cli::RunArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
-use super::{backend, platform, spawn_guest, spawn_opts};
+use super::benchmark::Benchmark;
+use crate::benchmarks::spawn_guest;
 
 const LISTEN_PORT: u16 = 8008;
 
-pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
-    let concurrency = args
-        .concurrency
-        .ok_or_else(|| anyhow::anyhow!("--concurrency is required for scaling benchmark"))?;
+pub struct Scaling;
 
-    let platform = platform(args)?;
-    let backend = backend(args)?;
-    let opts = spawn_opts(args);
-    let benchmark = args.benchmark.slug();
+impl Benchmark for Scaling {
+    fn slug() -> &'static str {
+        "scaling"
+    }
 
-    let name = format!("{benchmark}__{}__n{concurrency}", platform.slug());
-    let samples = criterion_runner::measure(&name, args.iterations, || {
-        scaling_iteration(backend.as_ref(), args, &opts, concurrency)
-    })?;
+    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+        let concurrency = args
+            .concurrency
+            .ok_or_else(|| anyhow::anyhow!("--concurrency is required for scaling benchmark"))?;
 
-    Ok(BenchmarkResult::from_samples(
-        benchmark,
-        platform.slug(),
-        "seconds",
-        args.iterations,
-        samples,
-        Some(concurrency),
-    ))
+        let platform = args.platform()?;
+        let backend = args.backend()?;
+        let opts = args.spawn_opts();
+
+        let name = Self::criterion_name(&platform, Some(concurrency));
+        let samples = criterion_runner::measure(&name, args.iterations, || {
+            scaling_iteration(backend.as_ref(), args, &opts, concurrency)
+        })?;
+
+        Ok(Self::into_result(
+            platform,
+            "seconds",
+            args.iterations,
+            samples,
+            Some(concurrency),
+        ))
+    }
 }
 
 fn scaling_iteration(

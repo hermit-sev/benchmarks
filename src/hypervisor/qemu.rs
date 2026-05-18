@@ -12,6 +12,7 @@ enum QemuProfile {
     MinimalLinux,
 }
 
+#[derive(Debug)]
 pub struct QemuBackend {
     profile: QemuProfile,
 }

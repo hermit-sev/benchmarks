@@ -16,16 +16,14 @@ where
 {
     let mut samples = Vec::with_capacity(iterations);
 
-    let mut criterion = Criterion::default()
-        .sample_size(iterations)
-        .without_plots();
+    let mut criterion = Criterion::default().sample_size(iterations).without_plots();
 
     criterion.bench_function(name, |bencher| {
         bencher.iter_custom(|iters| {
             let mut total = Duration::ZERO;
             for _ in 0..iters {
-                let value = one_iter()
-                    .unwrap_or_else(|e| panic!("benchmark iteration failed: {e:#}"));
+                let value =
+                    one_iter().unwrap_or_else(|e| panic!("benchmark iteration failed: {e:#}"));
                 samples.push(value);
                 total += Duration::from_secs_f64(value);
             }

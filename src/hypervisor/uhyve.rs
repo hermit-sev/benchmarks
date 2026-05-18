@@ -5,11 +5,11 @@ use anyhow::{bail, Context, Result};
 
 use super::{HypervisorBackend, SpawnOpts, VmProcess};
 
+#[derive(Debug)]
 pub struct UhyveBackend {
     snapshot: bool,
     binary: std::path::PathBuf,
 }
-
 impl UhyveBackend {
     pub fn new(snapshot: bool, opts: &SpawnOpts) -> Result<Self> {
         let binary = opts
@@ -33,10 +33,11 @@ impl HypervisorBackend for UhyveBackend {
     fn spawn_hermit_image(&self, app: &Path, opts: &SpawnOpts) -> Result<VmProcess> {
         let mut cmd = Command::new(&self.binary);
         cmd.arg(app);
+        cmd.arg("-m").arg(format!("{}M", opts.memory_mb));
 
-        if self.snapshot {
-            cmd.arg("--snapshot");
-        }
+        // if self.snapshot {
+        //     cmd.arg("--snapshot");
+        // }
 
         let _ = opts;
 

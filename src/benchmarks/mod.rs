@@ -1,41 +1,41 @@
+mod benchmark;
 mod hello_world_roundtrip;
 mod memory_overhead;
 mod network_throughput;
 mod python_roundtrip;
-mod roundtrip;
 mod scaling;
+
+pub use benchmark::BenchmarkKind;
 
 use anyhow::{bail, Result};
 
-use crate::cli::{BenchmarkKind, RunArgs};
-use crate::hypervisor::{from_platform, HypervisorBackend, Platform, SpawnOpts, VmProcess};
+use crate::cli::RunArgs;
+use crate::hypervisor::{HypervisorBackend, Platform, SpawnOpts, VmProcess};
 use crate::result::BenchmarkResult;
 
 pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+    use benchmark::Benchmark;
+    use hello_world_roundtrip::HelloWorldRoundtrip;
+    use memory_overhead::MemoryOverhead;
+    use network_throughput::NetworkThroughput;
+    use python_roundtrip::PythonRoundtrip;
+    use scaling::Scaling;
+
     match args.benchmark {
-        BenchmarkKind::HelloWorldRoundtrip => hello_world_roundtrip::run(args),
-        BenchmarkKind::PythonRoundtrip => python_roundtrip::run(args),
-        BenchmarkKind::Scaling => scaling::run(args),
-        BenchmarkKind::MemoryOverhead => memory_overhead::run(args),
-        BenchmarkKind::NetworkThroughput => network_throughput::run(args),
+        BenchmarkKind::HelloWorldRoundtrip => HelloWorldRoundtrip::run(args),
+        BenchmarkKind::PythonRoundtrip => PythonRoundtrip::run(args),
+        BenchmarkKind::Scaling => Scaling::run(args),
+        BenchmarkKind::MemoryOverhead => MemoryOverhead::run(args),
+        BenchmarkKind::NetworkThroughput => NetworkThroughput::run(args),
     }
 }
 
-pub(crate) fn platform(args: &RunArgs) -> Result<Platform> {
-    Platform::parse(&args.platform)
-}
-
-pub(crate) fn spawn_opts(args: &RunArgs) -> SpawnOpts {
-    SpawnOpts {
-        hypervisor_bin: args.hypervisor_bin.clone(),
-        memory_mb: 2048,
-    }
-}
-
-pub(crate) fn backend(args: &RunArgs) -> Result<Box<dyn HypervisorBackend>> {
-    let platform = platform(args)?;
-    let opts = spawn_opts(args);
-    from_platform(platform, &opts)
+pub(crate) fn criterion_name(
+    slug: &str,
+    platform: &Platform,
+    concurrency: Option<usize>,
+) -> String {
+    benchmark::criterion_name(slug, platform, concurrency)
 }
 
 pub(crate) fn spawn_guest(

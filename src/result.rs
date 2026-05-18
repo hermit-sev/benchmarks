@@ -119,9 +119,7 @@ mod tests {
 }
 
 fn write_tidy_csv(result: &BenchmarkResult, path: &Path) -> anyhow::Result<()> {
-    let mut lines = vec![
-        "benchmark,platform,sample_index,value".to_string(),
-    ];
+    let mut lines = vec!["benchmark,platform,sample_index,value".to_string()];
     if let Some(n) = result.concurrency {
         lines[0] = "benchmark,platform,concurrency,sample_index,value".to_string();
         for (i, value) in result.samples.iter().enumerate() {
