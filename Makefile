@@ -16,7 +16,8 @@ OUT_DIR ?= results
 # The images are phony, despite being actual files, as rebuilding them using cargo has basically zero cost but ensures them being up to date.
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
-	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh
+	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh \
+	images/hello-hermit-pvh-cloud-hypervisor
 
 all: bench-all
 
@@ -25,12 +26,17 @@ check-deps:
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
 
-# --- uhyve ---
+# --- hypervisors ---
 
 $(UHYVE_BIN): # $(UHYVE_REPO)/Cargo.toml
 	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
 
 uhyve: $(UHYVE_BIN)
+
+
+cloud-hypervisor-static:
+	wget https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v52.0/cloud-hypervisor-static -O $@
+	chmod +x $@
 
 # --- images ---
 
@@ -47,6 +53,11 @@ images/hello-hermit-snapshot:
 images/hello-hermit-pvh:
 	@echo "Building images/hello-hermit-pvh"
 	cd images/hello-world-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
+
+images/hello-hermit-pvh-cloud-hypervisor:
+	@echo "Building images/hello-hermit-pvh-cloud-hypervisor"
+	cd images/hello-world-pvh && cargo rustc --release --features cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
 images/python-hermit:
@@ -107,7 +118,13 @@ bench-hello-qemu-microvm-hermit: images/hello-hermit-pvh
 	  --hermit-image images/hello-hermit-pvh \
 	  --out-dir $(OUT_DIR)
 
-
+bench-hello-cloud-hypervisor-hermit: images/hello-hermit-pvh-cloud-hypervisor cloud-hypervisor-static
+	cargo run --release -- run \
+	  --platform cloud-hypervisor \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --hermit-image images/hello-hermit-pvh-cloud-hypervisor \
+	  --out-dir $(OUT_DIR)
 
 
 bench-hello-qemu-alma: images/alma-linux.qcow2
