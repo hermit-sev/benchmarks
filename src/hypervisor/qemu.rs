@@ -143,10 +143,6 @@ impl QemuMicrovmBackend {
 
 impl HypervisorBackend for QemuMicrovmBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        println!(
-            "QemuBackend::spawn: {:?}, self.profile: {:?}",
-            opts, self.profile
-        );
         let base_args = QemuMicrovmBackend::base_args(opts);
         let proc = match &opts.guest {
             GuestImage::HermitImage(app) => {
@@ -192,8 +188,6 @@ fn spawn_hermit_image(mut args: Vec<String>, app: &Path) -> Result<VmProcess> {
     args.push(path_display(app));
     // args.push("-initrd".into());
     // args.push(path_display(app));
-
-    println!("spawn_hermit_image: {:?}", args);
 
     let child = Command::new("qemu-system-x86_64")
         .args(&args)
