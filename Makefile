@@ -3,6 +3,7 @@
 
 UHYVE_REPO ?= ./uhyve
 UHYVE_BIN := ./uhyve/target/release/uhyve
+FIRECRACKER_BIN := ./firecracker-tools/firecracker-v1.15.1-x86_64
 
 HELLO_ITERATIONS ?= 10
 PYTHON_ITERATIONS ?= 10
@@ -37,6 +38,12 @@ uhyve: $(UHYVE_BIN)
 cloud-hypervisor-static:
 	wget https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v52.0/cloud-hypervisor-static -O $@
 	chmod +x $@
+
+$(FIRECRACKER_BIN):
+	wget https://github.com/firecracker-microvm/firecracker/releases/download/v1.15.1/firecracker-v1.15.1-x86_64.tgz -O firecracker.tgz
+	tar -xzf firecracker.tgz
+	mv release-v1.15.1-x86_64/ firecracker-tools
+	rm firecracker.tgz
 
 # --- images ---
 
@@ -127,15 +134,17 @@ bench-hello-cloud-hypervisor-hermit: images/hello-hermit-pvh-cloud-hypervisor cl
 	  --out-dir $(OUT_DIR)
 
 
-bench-hello-qemu-alma: images/alma-linux.qcow2
+bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 	cargo run --release -- run \
-	  --platform qemu-alma-linux \
+	  --platform firecracker \
 	  --benchmark hello-world-roundtrip \
 	  --iterations $(HELLO_ITERATIONS) \
-	  --disk images/alma-linux.qcow2 \
+	  --hermit-image images/hello-hermit-pvh \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-dir $(OUT_DIR)
 
-bench-hello-world: bench-hello-uhyve-hermit bench-hello-qemu-alma
+
+# bench-hello-world: bench-hello-uhyve-hermit bench-hello-qemu-alma
 
 # --- python_roundtrip ---
 

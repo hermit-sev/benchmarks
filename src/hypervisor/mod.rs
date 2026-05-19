@@ -24,7 +24,7 @@ pub enum Platform {
     QemuMinimalLinux,
     QemuMicrovmHermit,
     QemuMicrovmMinimalLinux,
-    FirecrackerMinimalLinux,
+    Firecracker,
     CloudHypervisor,
     LibkrunAlmaLinux,
 }
@@ -39,7 +39,7 @@ impl Platform {
             "qemu-minimal-linux" => Ok(Self::QemuMinimalLinux),
             "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
-            "firecracker-minimal-linux" => Ok(Self::FirecrackerMinimalLinux),
+            "firecracker" => Ok(Self::Firecracker),
             "cloud-hypervisor" => Ok(Self::CloudHypervisor),
             "libkrun-alma-linux" => Ok(Self::LibkrunAlmaLinux),
             other => bail!("unknown platform: {other}"),
@@ -55,7 +55,7 @@ impl Platform {
             Self::QemuMinimalLinux => "qemu-minimal-linux",
             Self::QemuMicrovmHermit => "qemu-microvm-hermit",
             Self::QemuMicrovmMinimalLinux => "qemu-microvm-minimal-linux",
-            Self::FirecrackerMinimalLinux => "firecracker-minimal-linux",
+            Self::Firecracker => "firecracker",
             Self::CloudHypervisor => "cloud-hypervisor",
             Self::LibkrunAlmaLinux => "libkrun-alma-linux",
         }
@@ -137,7 +137,7 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::QemuMicrovmMinimalLinux => {
             Box::new(QemuMicrovmBackend::new(QemuProfile::MinimalLinux)?)
         }
-        Platform::FirecrackerMinimalLinux => Box::new(firecracker::FirecrackerBackend),
+        Platform::Firecracker => Box::new(firecracker::FirecrackerBackend::new(opts)?),
         Platform::CloudHypervisor => Box::new(cloud_hypervisor::CloudHypervisorBackend),
         Platform::LibkrunAlmaLinux => Box::new(libkrun::LibkrunBackend),
     })
