@@ -10,7 +10,7 @@ use uhyvelib::{
     vm::{DefaultBackend, UhyveVm},
 };
 
-use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{GuestImage, HypervisorBackend, SpawnOpts, VmOutput, VmProcess};
 
 fn bench_params() -> Params {
     Params {
@@ -65,14 +65,18 @@ impl UhyveSnapshotBackend {
 impl HypervisorBackend for UhyveSnapshotBackend {
     fn spawn(&self, _opts: &SpawnOpts) -> Result<VmProcess> {
         let snapshot = Arc::clone(&self.snapshot);
-        let handle = thread::spawn(move || {
+        let handle = thread::spawn(move || -> Result<VmOutput> {
             let vm = UhyveVm::<DefaultBackend>::from_snapshot(
                 snapshot.as_ref(),
                 RestoreOptions::default(),
             )
             .expect("from_snapshot");
             let res = vm.run(None);
-            assert_eq!(res.code, 0, "{:?}", res.output);
+            anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
+            Ok(VmOutput {
+                exit_code: res.code,
+                stdout: res.output,
+            })
         });
 
         Ok(VmProcess::Thread(handle))

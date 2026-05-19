@@ -86,6 +86,9 @@ impl RunArgs {
             memory_mb: 2048,
             guest,
             loader: self.loader.clone(),
+            network: None,
+            kernel_args: Vec::new(),
+            capture_guest_output: false,
         })
     }
 

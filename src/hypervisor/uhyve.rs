@@ -2,7 +2,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
 pub struct UhyveBackend {
@@ -26,8 +26,24 @@ impl HypervisorBackend for UhyveBackend {
                 let mut cmd = Command::new(&self.binary);
                 cmd.arg(app);
                 cmd.arg("-m").arg(format!("{}Mi", opts.memory_mb));
+                cmd.arg("-c").arg(opts.nr_cpus.to_string());
                 cmd.arg("--file-isolation=none");
-                cmd.stdout(Stdio::null());
+                cmd.arg("--no-aslr");
+
+                if let Some(net) = &opts.network {
+                    cmd.arg("-n").arg(match net {
+                        NetworkConfig::Tap { name } => format!("tap:{name}"),
+                    });
+                }
+
+                if opts.capture_guest_output {
+                    cmd.stdout(Stdio::piped());
+                } else {
+                    cmd.stdout(Stdio::null());
+                }
+
+                cmd.arg("--");
+                cmd.args(&opts.kernel_args);
 
                 let child = cmd.spawn().with_context(|| {
                     format!(

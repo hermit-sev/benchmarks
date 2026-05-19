@@ -70,6 +70,11 @@ pub enum GuestImage {
 }
 
 #[derive(Debug, Clone)]
+pub enum NetworkConfig {
+    Tap { name: String },
+}
+
+#[derive(Debug, Clone)]
 pub struct SpawnOpts {
     pub hypervisor_bin: Option<PathBuf>,
     pub nr_cpus: usize,
@@ -77,26 +82,38 @@ pub struct SpawnOpts {
     pub guest: GuestImage,
     /// Hermit loader for QEMU
     pub loader: Option<PathBuf>,
+    pub network: Option<NetworkConfig>,
+    /// Arguments forwarded to the guest kernel
+    pub kernel_args: Vec<String>,
+    /// Capture guest serial output into a buffer.
+    pub capture_guest_output: bool,
+}
+
+pub struct VmOutput {
+    pub exit_code: i32,
+    pub stdout: Option<String>,
 }
 
 pub enum VmProcess {
     Process(Child),
-    Thread(JoinHandle<()>),
+    Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
 }
 impl VmProcess {
-    /// Block until the guest has finished.
-    pub fn wait(self) -> Result<()> {
+    /// Block until the guest has finished. `stdout` is `Some` only when the guest
+    /// was spawned with piped stdout ([`SpawnOpts::capture_guest_output`]).
+    pub fn wait(self) -> Result<VmOutput> {
         match self {
             VmProcess::Process(mut child) => {
-                child.wait().context("wait for guest process")?;
-                Ok(())
+                let stdout = child.stdout.take().map(stdout_to_string).transpose()?;
+                let status = child.wait().context("wait for guest process")?;
+                Ok(VmOutput {
+                    exit_code: status.code().unwrap_or(-1),
+                    stdout,
+                })
             }
-            VmProcess::Thread(handle) => {
-                handle
-                    .join()
-                    .map_err(|_| anyhow::anyhow!("guest thread panicked"))?;
-                Ok(())
-            }
+            VmProcess::Thread(handle) => handle
+                .join()
+                .map_err(|_| anyhow::anyhow!("guest thread panicked"))?,
         }
     }
 
@@ -120,6 +137,15 @@ impl VmProcess {
             VmProcess::Thread(_) => None,
         }
     }
+}
+
+fn stdout_to_string(mut stdout: std::process::ChildStdout) -> Result<String> {
+    use std::io::Read;
+    let mut buf = String::new();
+    stdout
+        .read_to_string(&mut buf)
+        .context("read captured guest stdout")?;
+    Ok(buf)
 }
 
 pub trait HypervisorBackend: Debug {

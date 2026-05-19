@@ -10,7 +10,7 @@ PYTHON_ITERATIONS ?= 10
 SCALING_ITERATIONS ?= 5
 SCALING_CONCURRENCY := 1 2 4 8
 MEMORY_ITERATIONS ?= 10
-NETWORK_ITERATIONS ?= 5
+NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
 
@@ -66,6 +66,13 @@ images/hello-hermit-pvh-cloud-hypervisor:
 	@echo "Building images/hello-hermit-pvh-cloud-hypervisor"
 	cd images/hello-world-pvh && cargo rustc --release --features cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
+
+
+images/network-bench-hermit:
+	@echo "Building images/network-bench-hermit"
+	cd images/network-bench && cargo build --release --target x86_64-unknown-hermit
+	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
+
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -133,7 +140,6 @@ bench-hello-cloud-hypervisor-hermit: images/hello-hermit-pvh-cloud-hypervisor cl
 	  --hermit-image images/hello-hermit-pvh-cloud-hypervisor \
 	  --out-dir $(OUT_DIR)
 
-
 bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 	cargo run --release -- run \
 	  --platform firecracker \
@@ -145,6 +151,18 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 
 
 # bench-hello-world: bench-hello-uhyve-hermit bench-hello-qemu-alma
+
+# --- network_throughput (not yet implemented in hyperbench) ---
+
+bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN)
+	cargo run --release -- run \
+	  --platform uhyve-hermit \
+	  --benchmark network-throughput \
+	  --hermit-image images/network-bench-hermit \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
 
 # --- python_roundtrip ---
 
@@ -194,16 +212,6 @@ bench-memory-qemu-alma: images/alma-linux.qcow2
 	  --platform qemu-alma-linux \
 	  --benchmark memory-overhead \
 	  --iterations $(MEMORY_ITERATIONS) \
-	  --disk images/alma-linux.qcow2 \
-	  --out-dir $(OUT_DIR)
-
-# --- network_throughput (not yet implemented in hyperbench) ---
-
-bench-network-qemu-alma: images/alma-linux.qcow2
-	cargo run --release -- run \
-	  --platform qemu-alma-linux \
-	  --benchmark network-throughput \
-	  --iterations $(NETWORK_ITERATIONS) \
 	  --disk images/alma-linux.qcow2 \
 	  --out-dir $(OUT_DIR)
 

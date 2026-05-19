@@ -4,4 +4,8 @@ hello-hermit-pvh-cloud-hypervisor
 hello-hermit-snapshot
 hermit-loader-x86_64
 hermit-loader-x86_64-fc
+network-bench-hermit
+network-bench-hermit-pvh
+network-bench-hermit-pvh-cloud-hypervisor
+network-bench-hermit-snapshot
 target

@@ -1,9 +1,22 @@
-use anyhow::{bail, Result};
+use std::io::Write;
+use std::net::{Shutdown, TcpStream};
+use std::thread;
+
+use anyhow::{bail, Context, Result};
+use regex::Regex;
 
 use crate::cli::RunArgs;
+use crate::criterion_runner;
+use crate::hypervisor::{HypervisorBackend, NetworkConfig, SpawnOpts};
 use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
+
+/// Guest address on the Hermit TAP network (`tap10`).
+const HERMIT_IP: &str = "10.0.5.3";
+const TAP_NAME: &str = "tap10";
+const BENCH_PORT: u16 = 9975;
+const TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
 pub struct NetworkThroughput;
 
@@ -12,7 +25,104 @@ impl Benchmark for NetworkThroughput {
         "network_throughput"
     }
 
-    fn run(_args: &RunArgs) -> Result<BenchmarkResult> {
-        bail!("network_throughput benchmark is not yet implemented");
+    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+        let platform = args.platform()?;
+        let backend = args.backend()?;
+        let opts = network_spawn_opts(
+            args,
+            vec!["--", "testname=receive_bench", "test_argument="]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+        )?;
+
+        let name = Self::criterion_name(&platform, args.concurrency);
+
+        let samples = criterion_runner::measure_values(&name, args.iterations, || {
+            perform_guest_receive_benchmark(backend.as_ref(), &opts)
+        })?;
+
+        Ok(Self::into_result(
+            platform,
+            "bits/s",
+            args.iterations,
+            samples,
+            args.concurrency,
+        ))
+    }
+}
+
+fn network_spawn_opts(args: &RunArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
+    let mut opts = args.spawn_opts()?;
+    opts.memory_mb = 1024;
+    opts.network = Some(NetworkConfig::Tap {
+        name: TAP_NAME.to_string(),
+    });
+    opts.kernel_args = kernel_args;
+    opts.capture_guest_output = true;
+    Ok(opts)
+}
+
+/// Guest receives; host sends `TOTAL_BYTES` to the guest listener.
+fn perform_guest_receive_benchmark(
+    backend: &dyn HypervisorBackend,
+    opts: &SpawnOpts,
+) -> Result<f64> {
+    println!("Performing guest receive benchmark with {TOTAL_BYTES} bytes");
+    let peer = format!("{HERMIT_IP}:{BENCH_PORT}");
+    let host = thread::spawn(move || host_send(&peer, TOTAL_BYTES));
+
+    let vm = backend.spawn(opts)?;
+    let output = vm.wait()?;
+    host.join()
+        .map_err(|_| anyhow::anyhow!("host send thread panicked"))??;
+
+    let stdout = output
+        .stdout
+        .with_context(|| "guest produced no stdout (set capture_guest_output on SpawnOpts)")?;
+    parse_guest_throughput(&stdout, "receiving")
+}
+
+fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
+    let mut stream =
+        TcpStream::connect(peer_addr).with_context(|| format!("connect to {peer_addr}"))?;
+    let buf = vec![0u8; 64 * 1024];
+    let mut sent: u64 = 0;
+
+    while sent < total_bytes {
+        let remaining = (total_bytes - sent) as usize;
+        let to_send = remaining.min(buf.len());
+        stream
+            .write_all(&buf[..to_send])
+            .context("write payload to guest")?;
+        sent += to_send as u64;
+    }
+
+    stream
+        .shutdown(Shutdown::Write)
+        .context("half-close send stream")
+}
+
+fn parse_guest_throughput(output: &str, label: &str) -> Result<f64> {
+    let re = Regex::new(&format!(
+        r"(?m)^Throughput \({label}\):\s*([0-9]+(?:\.[0-9]+)?)\s+Mbit/s"
+    ))
+    .context("compile throughput regex")?;
+    let caps = re
+        .captures(output)
+        .with_context(|| format!("no guest throughput ({label}) line in VM output"))?;
+    let mbit_per_sec: f64 = caps[1].parse().context("parse guest Mbit/s value")?;
+    Ok(mbit_per_sec * 1_000_000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_receive_line() {
+        let output = "Throughput (receiving): 123.45 Mbit/s\n";
+        let bps = parse_guest_throughput(output, "receiving").unwrap();
+        assert!((bps - 123_450_000.0).abs() < 1.0);
     }
 }
