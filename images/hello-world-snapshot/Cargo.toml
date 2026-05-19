@@ -1,6 +1,0 @@
-[package]
-name = "hello-world-snapshot"
-edition = "2024"
-
-[target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg", default-features=false, features=["uhyve"]}

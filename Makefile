@@ -53,9 +53,9 @@ images/hello-hermit:
 	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
 
 images/hello-hermit-snapshot:
-	@echo "Building images/hello-hermit"
-	cd images/hello-world-snapshot && cargo build --release --target x86_64-unknown-hermit
-	cp images/hello-world-snapshot/target/x86_64-unknown-hermit/release/hello-world-snapshot $@
+	@echo "Building images/hello-hermit-snapshot"
+	cd images/hello-world && cargo build --release --features snapshot --target x86_64-unknown-hermit
+	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
 
 images/hello-hermit-pvh:
 	@echo "Building images/hello-hermit-pvh"
