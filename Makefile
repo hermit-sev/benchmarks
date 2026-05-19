@@ -46,7 +46,7 @@ images/hello-hermit-snapshot:
 
 images/hello-hermit-pvh:
 	@echo "Building images/hello-hermit-pvh"
-	cd images/hello-world-pvh && cargo build --release --target x86_64-unknown-hermit
+	cd images/hello-world-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
 images/python-hermit:
