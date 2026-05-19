@@ -3,4 +3,4 @@ name = "hello-world"
 edition = "2024"
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { path = "../hermit-rs/hermit" }
+hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg" }

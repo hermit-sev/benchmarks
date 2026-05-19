@@ -4,6 +4,3 @@
 [submodule "images/kernel"]
 	path = images/kernel
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/kernel.git
-[submodule "images/hermit-rs"]
-	path = images/hermit-rs
-	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/hermit-rs.git

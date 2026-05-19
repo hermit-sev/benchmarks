@@ -2,7 +2,6 @@ mod cloud_hypervisor;
 mod firecracker;
 mod libkrun;
 mod qemu;
-mod qemu_microvm;
 mod uhyve;
 mod uhyve_snapshot;
 
@@ -13,7 +12,7 @@ use std::thread::JoinHandle;
 
 use anyhow::{bail, Context, Result};
 
-pub use qemu::QemuBackend;
+pub use qemu::{QemuBackend, QemuMicrovmBackend, QemuProfile};
 pub use uhyve::UhyveBackend;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +22,7 @@ pub enum Platform {
     QemuHermit,
     QemuAlmaLinux,
     QemuMinimalLinux,
+    QemuMicrovmHermit,
     QemuMicrovmMinimalLinux,
     FirecrackerMinimalLinux,
     CloudHypervisorAlmaLinux,
@@ -37,6 +37,7 @@ impl Platform {
             "qemu-hermit" => Ok(Self::QemuHermit),
             "qemu-alma-linux" => Ok(Self::QemuAlmaLinux),
             "qemu-minimal-linux" => Ok(Self::QemuMinimalLinux),
+            "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
             "firecracker-minimal-linux" => Ok(Self::FirecrackerMinimalLinux),
             "cloud-hypervisor-alma-linux" => Ok(Self::CloudHypervisorAlmaLinux),
@@ -52,6 +53,7 @@ impl Platform {
             Self::QemuHermit => "qemu-hermit",
             Self::QemuAlmaLinux => "qemu-alma-linux",
             Self::QemuMinimalLinux => "qemu-minimal-linux",
+            Self::QemuMicrovmHermit => "qemu-microvm-hermit",
             Self::QemuMicrovmMinimalLinux => "qemu-microvm-minimal-linux",
             Self::FirecrackerMinimalLinux => "firecracker-minimal-linux",
             Self::CloudHypervisorAlmaLinux => "cloud-hypervisor-alma-linux",
@@ -128,10 +130,13 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
     Ok(match platform {
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
         Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
-        Platform::QemuHermit => Box::new(QemuBackend::hermit()?),
-        Platform::QemuAlmaLinux => Box::new(QemuBackend::alma_linux()?),
-        Platform::QemuMinimalLinux => Box::new(QemuBackend::minimal_linux()?),
-        Platform::QemuMicrovmMinimalLinux => Box::new(qemu_microvm::QemuMicrovmBackend),
+        Platform::QemuHermit => Box::new(QemuBackend::new(QemuProfile::Hermit)?),
+        Platform::QemuAlmaLinux => Box::new(QemuBackend::new(QemuProfile::AlmaLinux)?),
+        Platform::QemuMinimalLinux => Box::new(QemuBackend::new(QemuProfile::MinimalLinux)?),
+        Platform::QemuMicrovmHermit => Box::new(QemuMicrovmBackend::new(QemuProfile::Hermit)?),
+        Platform::QemuMicrovmMinimalLinux => {
+            Box::new(QemuMicrovmBackend::new(QemuProfile::MinimalLinux)?)
+        }
         Platform::FirecrackerMinimalLinux => Box::new(firecracker::FirecrackerBackend),
         Platform::CloudHypervisorAlmaLinux => Box::new(cloud_hypervisor::CloudHypervisorBackend),
         Platform::LibkrunAlmaLinux => Box::new(libkrun::LibkrunBackend),

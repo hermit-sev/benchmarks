@@ -12,9 +12,11 @@ MEMORY_ITERATIONS ?= 10
 NETWORK_ITERATIONS ?= 5
 OUT_DIR ?= results
 
+
+# The images are phony, despite being actual files, as rebuilding them using cargo has basically zero cost but ensures them being up to date.
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
-	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit
+	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh
 
 all: bench-all
 
@@ -35,12 +37,17 @@ uhyve: $(UHYVE_BIN)
 images/hello-hermit:
 	@echo "Building images/hello-hermit"
 	cd images/hello-world && cargo build --release --target x86_64-unknown-hermit
-	cp images/target/x86_64-unknown-hermit/release/hello-world $@
+	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
 
 images/hello-hermit-snapshot:
 	@echo "Building images/hello-hermit"
 	cd images/hello-world-snapshot && cargo build --release --target x86_64-unknown-hermit
-	cp images/target/x86_64-unknown-hermit/release/hello-world-snapshot $@
+	cp images/hello-world-snapshot/target/x86_64-unknown-hermit/release/hello-world-snapshot $@
+
+images/hello-hermit-pvh:
+	@echo "Building images/hello-hermit-pvh"
+	cd images/hello-world-pvh && cargo build --release --target x86_64-unknown-hermit
+	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -91,6 +98,17 @@ bench-hello-qemu-hermit: images/hello-hermit images/hermit-loader-x86_64
 	  --hermit-image images/hello-hermit \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-dir $(OUT_DIR)
+
+bench-hello-qemu-microvm-hermit: images/hello-hermit-pvh
+	cargo run --release -- run \
+	  --platform qemu-microvm-hermit \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --hermit-image images/hello-hermit-pvh \
+	  --out-dir $(OUT_DIR)
+
+
+
 
 bench-hello-qemu-alma: images/alma-linux.qcow2
 	cargo run --release -- run \
