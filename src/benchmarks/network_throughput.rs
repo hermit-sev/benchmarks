@@ -44,7 +44,7 @@ impl Benchmark for NetworkThroughput {
 
         let name = Self::criterion_name(&platform, args.concurrency);
 
-        let samples = criterion_runner::measure_values(&name, args.iterations, || {
+        let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
             let mut opts = opts.clone();
             opts.ip_addr = Some(HERMIT_IP.to_string());
             perform_guest_receive_benchmark(backend.as_ref(), &opts)
@@ -75,7 +75,7 @@ fn network_spawn_opts(args: &RunArgs, kernel_args: Vec<String>) -> Result<SpawnO
 fn perform_guest_receive_benchmark(
     backend: &dyn HypervisorBackend,
     opts: &SpawnOpts,
-) -> Result<f64> {
+) -> Result<u64> {
     // println!("Performing guest receive benchmark with {TOTAL_BYTES} bytes");
     let peer = format!("{ip}:{BENCH_PORT}", ip = opts.ip_addr.as_ref().unwrap());
 
@@ -88,7 +88,8 @@ fn perform_guest_receive_benchmark(
     let stdout = output
         .stdout
         .with_context(|| "guest produced no stdout (set capture_guest_output on SpawnOpts)")?;
-    parse_guest_throughput(&stdout, "receiving")
+    let bps = parse_guest_throughput(&stdout, "receiving")?;
+    Ok(bps.round() as u64)
 }
 
 fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
