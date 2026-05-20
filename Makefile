@@ -80,6 +80,11 @@ images/network-bench-hermit-pvh:
 	cd images/network-bench-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/network-bench-pvh/target/x86_64-unknown-hermit/release/network-bench $@
 
+images/network-bench-hermit-pvh-firecracker:
+	@echo "Building images/network-bench-hermit-pvh-firecracker"
+	cd images/network-bench-pvh && cargo rustc --release --features pci-network --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cp images/network-bench-pvh/target/x86_64-unknown-hermit/release/network-bench $@
+
 images/network-bench-hermit-snapshot:
 	@echo "Building images/network-bench-hermit-snapshot"
 	cd images/network-bench && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features uhyve,snapshot --target x86_64-unknown-hermit
@@ -242,6 +247,27 @@ bench-network-receive-qemu-microvm-hermit: images/network-bench-hermit-pvh ensur
 	  --out-dir $(OUT_DIR)
 
 bench-network-qemu-microvm-hermit: bench-network-receive-qemu-microvm-hermit bench-network-send-qemu-microvm-hermit
+
+bench-network-receive-firecracker-hermit: $(FIRECRACKER_BIN) images/network-bench-hermit-pvh-firecracker ensure-tap-devices
+	cargo run --release -- run \
+	  --platform firecracker \
+	  --benchmark network-throughput-receive \
+	  --hermit-image images/network-bench-hermit-pvh-firecracker \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-send-firecracker-hermit: $(FIRECRACKER_BIN) images/network-bench-hermit-pvh-firecracker ensure-tap-devices
+	cargo run --release -- run \
+	  --platform firecracker \
+	  --benchmark network-throughput-send \
+	  --hermit-image images/network-bench-hermit-pvh-firecracker \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-firecracker-hermit: bench-network-receive-firecracker-hermit bench-network-send-firecracker-hermit
+
 
 # --- python_roundtrip ---
 

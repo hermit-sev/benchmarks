@@ -5,6 +5,7 @@ edition = "2024"
 [features]
 default = []
 cloud-hypervisor = ["dep:x86_64"]
+pci-network = ["hermit/pci", "hermit/msix"]
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "pvh", default-features = false, features = ["tcp", "virtio-net"] }

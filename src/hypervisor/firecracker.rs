@@ -5,6 +5,8 @@ use std::process::{Command, Stdio};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
+use crate::hypervisor::NetworkConfig;
+
 use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
@@ -33,10 +35,22 @@ impl FirecrackerBackend {
         let config_path = dir.path().join("config.json");
         let work_dir = dir.keep();
 
+        let network_interfaces = if let Some(network) = &opts.network {
+            match network {
+                NetworkConfig::Tap { name } => Some(vec![NetworkInterface {
+                    iface_id: name.clone(),
+                    host_dev_name: name.clone(),
+                    guest_mac: Some("1a:fb:57:b2:46:83".to_string()),
+                }]),
+            }
+        } else {
+            None
+        };
+
         let config = VmConfig {
             boot_source: BootSource {
                 kernel_image_path: kernel.to_string_lossy().into_owned(),
-                boot_args: String::new(),
+                boot_args: opts.kernel_args.join(" "),
             },
             drives: Vec::new(),
             machine_config: MachineConfiguration {
@@ -44,6 +58,7 @@ impl FirecrackerBackend {
                 mem_size_mib: opts.memory_mb,
                 smt: false,
             },
+            network_interfaces,
         };
         let json =
             serde_json::to_string_pretty(&config).context("serialize firecracker vm config")?;
@@ -56,7 +71,7 @@ impl FirecrackerBackend {
         })
     }
 
-    fn spawn_firecracker(&self) -> Result<VmProcess> {
+    fn spawn_firecracker(&self, capture_guest_output: bool) -> Result<VmProcess> {
         let (_log_file, log_path) = tempfile::Builder::new()
             .prefix("firecracker-")
             .suffix(".log")
@@ -65,23 +80,24 @@ impl FirecrackerBackend {
             .keep()
             .map_err(|e| anyhow::anyhow!("keep firecracker log file: {e}"))?;
 
-        let child = Command::new(&self.hypervisor_bin)
-            .arg("--no-api")
+        let mut cmd = Command::new(&self.hypervisor_bin);
+        cmd.arg("--no-api")
             .arg("--config-file")
             .arg(&self.config_path)
             .arg("--log-path")
             .arg(&log_path)
-            .arg("--enable-pci")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()) // A regular shutdown produces an error message in firecracer -> ignore stderr
-            .spawn()
-            .with_context(|| {
-                format!(
-                    "spawn {} with config {}",
-                    self.hypervisor_bin.display(),
-                    self.config_path.display()
-                )
-            })?;
+            .arg("--enable-pci");
+        if capture_guest_output {
+            cmd.stdout(Stdio::piped());
+        }
+        cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
+        let child = cmd.spawn().with_context(|| {
+            format!(
+                "spawn {} with config {}",
+                self.hypervisor_bin.display(),
+                self.config_path.display()
+            )
+        })?;
 
         Ok(VmProcess::Process(child))
     }
@@ -90,30 +106,41 @@ impl FirecrackerBackend {
 impl HypervisorBackend for FirecrackerBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
         match &opts.guest {
-            GuestImage::HermitImage(_) | GuestImage::LinuxElf(_) => self.spawn_firecracker(),
+            GuestImage::HermitImage(_) | GuestImage::LinuxElf(_) => {
+                self.spawn_firecracker(opts.capture_guest_output)
+            }
             GuestImage::LinuxImage(_) => bail!("firecracker does not support Linux disk images"),
         }
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct VmConfig {
     #[serde(rename = "boot-source")]
     boot_source: BootSource,
     drives: Vec<serde_json::Value>,
     #[serde(rename = "machine-config")]
     machine_config: MachineConfiguration,
+    #[serde(rename = "network-interfaces")]
+    network_interfaces: Option<Vec<NetworkInterface>>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct BootSource {
     kernel_image_path: String,
     boot_args: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct MachineConfiguration {
     vcpu_count: usize,
     mem_size_mib: u32,
     smt: bool,
+}
+
+#[derive(Serialize, Debug)]
+struct NetworkInterface {
+    iface_id: String,
+    host_dev_name: String,
+    guest_mac: Option<String>,
 }
