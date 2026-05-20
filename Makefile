@@ -18,7 +18,7 @@ OUT_DIR ?= results
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
 	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh \
-	images/hello-hermit-pvh-cloud-hypervisor $(UHYVE_BIN) images/network-bench-hermit images/network-bench-hermit-snapshot
+	images/hello-hermit-pvh-cloud-hypervisor $(UHYVE_BIN) images/network-bench-hermit images/network-bench-hermit-snapshot images/network-bench-hermit-pvh
 
 all: bench-all
 
@@ -75,9 +75,14 @@ images/network-bench-hermit:
 	cd images/network-bench && cargo build --release --target x86_64-unknown-hermit
 	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
 
+images/network-bench-hermit-pvh:
+	@echo "Building images/network-bench-hermit-pvh"
+	cd images/network-bench-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cp images/network-bench-pvh/target/x86_64-unknown-hermit/release/network-bench $@
+
 images/network-bench-hermit-snapshot:
 	@echo "Building images/network-bench-hermit-snapshot"
-	cd images/network-bench && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features snapshot --target x86_64-unknown-hermit
+	cd images/network-bench && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features uhyve,snapshot --target x86_64-unknown-hermit
 	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
 
 images/python-hermit:
@@ -200,6 +205,43 @@ bench-network-send-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $
 
 bench-network-uhyve-snapshot-hermit: bench-network-receive-uhyve-snapshot-hermit bench-network-send-uhyve-snapshot-hermit
 
+bench-network-send-qemu-hermit: images/network-bench-hermit images/hermit-loader-x86_64 ensure-tap-devices
+	cargo run --release -- run \
+	  --platform qemu-hermit \
+	  --benchmark network-throughput-send \
+	  --hermit-image images/network-bench-hermit \
+	  --loader images/hermit-loader-x86_64 \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-receive-qemu-hermit: images/network-bench-hermit images/hermit-loader-x86_64 ensure-tap-devices
+	cargo run --release -- run \
+	  --platform qemu-hermit \
+	  --benchmark network-throughput-receive \
+	  --hermit-image images/network-bench-hermit \
+	  --loader images/hermit-loader-x86_64 \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-qemu-hermit: bench-network-receive-qemu-hermit bench-network-send-qemu-hermit
+
+bench-network-send-qemu-microvm-hermit: images/network-bench-hermit-pvh ensure-tap-devices
+	cargo run --release -- run \
+	  --platform qemu-microvm-hermit \
+	  --benchmark network-throughput-send \
+	  --hermit-image images/network-bench-hermit-pvh \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-receive-qemu-microvm-hermit: images/network-bench-hermit-pvh ensure-tap-devices
+	cargo run --release -- run \
+	  --platform qemu-microvm-hermit \
+	  --benchmark network-throughput-receive \
+	  --hermit-image images/network-bench-hermit-pvh \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-qemu-microvm-hermit: bench-network-receive-qemu-microvm-hermit bench-network-send-qemu-microvm-hermit
 
 # --- python_roundtrip ---
 

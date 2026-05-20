@@ -3,6 +3,8 @@ use std::{path::Path, process::Stdio};
 
 use anyhow::{bail, Context, Result};
 
+use crate::hypervisor::NetworkConfig;
+
 use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug, Clone, Copy)]
@@ -10,6 +12,12 @@ pub enum QemuProfile {
     Hermit,
     AlmaLinux,
     MinimalLinux,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Transport {
+    Pci,
+    Mmio,
 }
 
 #[derive(Debug)]
@@ -21,56 +29,25 @@ impl QemuBackend {
     pub fn new(profile: QemuProfile) -> Result<Self> {
         Ok(Self { profile })
     }
-    // pub fn hermit() -> Result<Self> {
-    //     Ok(Self {
-    //         profile: QemuProfile::Hermit,
-    //     })
-    // }
-
-    // pub fn alma_linux() -> Result<Self> {
-    //     Ok(Self {
-    //         profile: QemuProfile::AlmaLinux,
-    //     })
-    // }
-
-    // pub fn minimal_linux() -> Result<Self> {
-    //     Ok(Self {
-    //         profile: QemuProfile::MinimalLinux,
-    //     })
-    // }
 
     fn base_args(opts: &SpawnOpts) -> Vec<String> {
-        vec![
-            "-enable-kvm".into(),
-            "-cpu".into(),
-            "host".into(),
-            "-smp".into(),
-            format!("{}", opts.nr_cpus),
-            // "-machine".into(),
-            // "type=q35".into(),
-            "-m".into(),
-            format!("{}M", opts.memory_mb),
-            "-display".into(),
-            "none".into(),
-            "-serial".into(),
-            "stdio".into(),
-            // "-netdev".into(),
-            // "id=net00,type=user".into(),
-            // "-device".into(),
-            // "virtio-net-pci,netdev=net00".into(),
-        ]
+        qemu_base_args(opts, &Transport::Pci)
     }
 }
 
 impl HypervisorBackend for QemuBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let base_args = QemuBackend::base_args(opts);
+        let mut base_args = QemuBackend::base_args(opts);
         let proc = match &opts.guest {
             GuestImage::HermitImage(app) => {
                 if !matches!(self.profile, QemuProfile::Hermit) {
                     bail!("this QEMU platform does not support Hermit images");
                 }
-                spawn_hermit_image(base_args, app)
+                args_append_args(&mut base_args, opts.kernel_args.join(" ").as_str());
+                let loader = opts.loader.as_ref().ok_or_else(|| {
+                    anyhow::anyhow!("--loader is required when running Hermit on QEMU")
+                })?;
+                spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output)
             }
             GuestImage::LinuxImage(disk) => {
                 if !matches!(
@@ -79,7 +56,7 @@ impl HypervisorBackend for QemuBackend {
                 ) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                spawn_linux_image(base_args, disk)
+                spawn_linux_image(base_args, disk, opts.capture_guest_output)
             }
             GuestImage::LinuxElf(kernel) => {
                 if !matches!(
@@ -88,7 +65,7 @@ impl HypervisorBackend for QemuBackend {
                 ) {
                     bail!("this QEMU platform does not support linux-elf boot");
                 }
-                spawn_linux_elf(base_args, kernel)
+                spawn_linux_elf(base_args, kernel, opts.capture_guest_output)
             }
         };
 
@@ -107,49 +84,42 @@ impl QemuMicrovmBackend {
     }
 
     fn base_args(opts: &SpawnOpts) -> Vec<String> {
-        vec![
-            "-enable-kvm".into(),
-            "-cpu".into(),
-            "host".into(),
-            "-smp".into(),
-            format!("{}", opts.nr_cpus),
-            // "-machine".into(),
-            // "type=q35".into(),
-            "-m".into(),
-            format!("{}M", opts.memory_mb),
-            "-display".into(),
-            "none".into(),
-            "-serial".into(),
-            "stdio".into(),
-            "-M".into(),
+        let mut base_args = qemu_base_args(opts, &Transport::Mmio);
+        base_args.push("-M".into());
+        base_args.push(
             "microvm,x-option-roms=off,pit=off,pic=off,rtc=on,auto-kernel-cmdline=off,acpi=off"
                 .into(),
-            "-nodefaults".into(),
-            // "-netdev".into(),
-            // "id=net00,type=user".into(),
-            // "-device".into(),
-            // "virtio-net-pci,netdev=net00".into(),
-            // -global virtio-mmio.force-legacy=off \
-            // -netdev tap,id=net0,script=/path/to/hermit-ifup,vhost=on \
-            // -device virtio-net-device,netdev=net0,packed=on,mq=on
-        ]
-
-        // -kernel /path/to/application \
-        //-no-user-config // <<< Maybe helpfu?
-        // -accel kvm // same as -enable-kvm?
-        // -device isa-debug-exit,iobase=0xf4,iosize=0x04 \ // only for hermit?
+        );
+        base_args.push("-nodefaults".into());
+        base_args
     }
 }
 
 impl HypervisorBackend for QemuMicrovmBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let base_args = QemuMicrovmBackend::base_args(opts);
+        let mut base_args = QemuMicrovmBackend::base_args(opts);
         let proc = match &opts.guest {
             GuestImage::HermitImage(app) => {
                 if !matches!(self.profile, QemuProfile::Hermit) {
                     bail!("this QEMU platform does not support Hermit images");
                 }
-                spawn_hermit_image(base_args, app)
+                if let Some(ip_addr) = &opts.ip_addr {
+                    args_append_args(
+                        &mut base_args,
+                        format!("-ip {} {}", ip_addr, opts.kernel_args.join(" ")).as_str(),
+                    );
+                } else {
+                    args_append_args(
+                        &mut base_args,
+                        format!("{}", opts.kernel_args.join(" ")).as_str(),
+                    );
+                }
+                if opts.loader.is_some() {
+                    return Err(anyhow::anyhow!(
+                        "--loader is not supported when running Hermit on QEMU MicroVM"
+                    ));
+                }
+                spawn_hermit_image(base_args, app, None, opts.capture_guest_output)
             }
 
             GuestImage::LinuxImage(disk) => {
@@ -159,7 +129,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 ) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                spawn_linux_image(base_args, disk)
+                spawn_linux_image(base_args, disk, opts.capture_guest_output)
             }
             GuestImage::LinuxElf(kernel) => {
                 if !matches!(
@@ -168,7 +138,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 ) {
                     bail!("this QEMU platform does not support linux-elf boot");
                 }
-                spawn_linux_elf(base_args, kernel)
+                spawn_linux_elf(base_args, kernel, opts.capture_guest_output)
             }
         };
 
@@ -176,47 +146,108 @@ impl HypervisorBackend for QemuMicrovmBackend {
     }
 }
 
-fn spawn_hermit_image(mut args: Vec<String>, app: &Path) -> Result<VmProcess> {
-    // let loader = opts
-    //     .loader
-    //     .as_ref()
-    //     .ok_or_else(|| anyhow::anyhow!("--loader is required when running Hermit on QEMU"))?;
-    // let mut args = QemuBackend::base_args(opts);
-    args.push("-device".into());
-    args.push("isa-debug-exit,iobase=0xf4,iosize=0x04".into());
-    args.push("-kernel".into());
-    args.push(path_display(app));
-    // args.push("-initrd".into());
-    // args.push(path_display(app));
-
-    let child = Command::new("qemu-system-x86_64")
-        .args(&args)
-        .stdout(Stdio::null())
-        .spawn()
-        .context("spawn qemu-system-x86_64 for hermit")?;
-    Ok(VmProcess::Process(child))
+fn qemu_base_args(opts: &SpawnOpts, transport: &Transport) -> Vec<String> {
+    let mut args = vec![
+        "-enable-kvm".into(),
+        "-cpu".into(),
+        "host".into(),
+        "-smp".into(),
+        format!("{}", opts.nr_cpus),
+        "-m".into(),
+        format!("{}M", opts.memory_mb),
+        "-display".into(),
+        "none".into(),
+        "-serial".into(),
+        "stdio".into(),
+    ];
+    if let Some(network) = &opts.network {
+        args_append_network(&mut args, network, transport);
+    }
+    args
 }
 
-fn spawn_linux_image(mut args: Vec<String>, disk: &Path) -> Result<VmProcess> {
+fn args_append_network(args: &mut Vec<String>, network: &NetworkConfig, transport: &Transport) {
+    match network {
+        NetworkConfig::Tap { name } => {
+            args.push("-netdev".into());
+            args.push(format!(
+                "tap,id=net0,ifname={name},script=no,downscript=no,vhost=on"
+            ));
+            args.push("-device".into());
+            match transport {
+                Transport::Pci => {
+                    args.push("virtio-net-pci,netdev=net0,disable-legacy=on".into());
+                }
+                Transport::Mmio => {
+                    args.push("virtio-net-device,netdev=net0,packed=on,mq=on".into());
+                    args.push("-global".into());
+                    args.push("virtio-mmio.force-legacy=off".into());
+                }
+            }
+        }
+    }
+}
+
+fn args_append_args(args: &mut Vec<String>, arg: &str) {
+    args.push("-append".into());
+    args.push(arg.into());
+}
+
+fn args_append_hermit_image(args: &mut Vec<String>, app: &Path, loader: Option<&Path>) {
+    args.push("-device".into());
+    args.push("isa-debug-exit,iobase=0xf4,iosize=0x04".into());
+    if let Some(loader) = loader {
+        args.push("-kernel".into());
+        args.push(path_display(loader));
+        args.push("-initrd".into());
+        args.push(path_display(app));
+    } else {
+        args.push("-kernel".into());
+        args.push(path_display(app));
+    }
+}
+
+fn spawn_hermit_image(
+    args: Vec<String>,
+    app: &Path,
+    loader: Option<&Path>,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
+    let mut args = args;
+    args_append_hermit_image(&mut args, app, loader);
+    spawn_qemu(&args, capture_guest_output)
+}
+
+fn spawn_linux_image(
+    mut args: Vec<String>,
+    disk: &Path,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
     args.push("-drive".into());
     args.push(format!(
         "if=virtio,format=qcow2,file={}",
         path_display(disk)
     ));
-    let child = Command::new("qemu-system-x86_64")
-        .args(&args)
-        .spawn()
-        .context("spawn qemu-system-x86_64 for linux image")?;
-    Ok(VmProcess::Process(child))
+    spawn_qemu(&args, capture_guest_output)
 }
 
-fn spawn_linux_elf(mut args: Vec<String>, kernel: &Path) -> Result<VmProcess> {
+fn spawn_linux_elf(
+    mut args: Vec<String>,
+    kernel: &Path,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
     args.push("-kernel".into());
     args.push(path_display(kernel));
-    let child = Command::new("qemu-system-x86_64")
-        .args(&args)
-        .spawn()
-        .context("spawn qemu-system-x86_64 for linux-elf")?;
+    spawn_qemu(&args, capture_guest_output)
+}
+
+fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> {
+    let mut cmd = Command::new("qemu-system-x86_64");
+    cmd.args(args);
+    if capture_guest_output {
+        cmd.stdout(Stdio::piped());
+    }
+    let child = cmd.spawn().context("spawn qemu-system-x86_64")?;
     Ok(VmProcess::Process(child))
 }
 
