@@ -1,2 +1,1 @@
-[toolchain]
-channel = "1.92.0"
+../hello-world/rust-toolchain.toml

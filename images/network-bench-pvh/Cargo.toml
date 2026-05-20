@@ -4,7 +4,7 @@ edition = "2024"
 
 [features]
 default = []
-cloud-hypervisor = ["dep:x86_64"]
+cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
 pci-network = ["hermit/pci", "hermit/msix"]
 
 [target.'cfg(target_os = "hermit")'.dependencies]
