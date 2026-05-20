@@ -9,7 +9,7 @@ RANGE_END=21
 BRIDGE_IP=10.0.5.2
 
 if [ "$1" = "--delete" ]; then
-    # Delete tap devices and bridge
+    echo "Deleting tap devices tap10 to tap21 and bridge0 interface"
     for i in $(seq $RANGE_START $RANGE_END); do
         # ip link set dev tap${i} down
         ip link delete tap${i}
@@ -17,6 +17,7 @@ if [ "$1" = "--delete" ]; then
     ip link set bridge0 down
     ip link delete bridge0 type bridge
 else
+    echo "Creating tap devices tap10 to tap21 and bridge0 interface"
     ip link add bridge0 type bridge
     ip link set bridge0 up
     ip addr add ${BRIDGE_IP}/24 brd + dev bridge0

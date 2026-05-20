@@ -26,6 +26,8 @@ check-deps:
 	@command -v cargo >/dev/null || (echo "cargo missing" && exit 1)
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
+ensure-tap-devices:
+	@test -e /sys/class/net/tap10 || echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && sudo scripts/create_tap.sh
 
 # --- hypervisors ---
 
@@ -158,7 +160,7 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 
 # --- network_throughput (not yet implemented in hyperbench) ---
 
-bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN)
+bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN) ensure-tap-devices
 	cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark network-throughput \
@@ -167,7 +169,7 @@ bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN)
 	  --iterations $(NETWORK_ITERATIONS) \
 	  --out-dir $(OUT_DIR)
 
-bench-network-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN)
+bench-network-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN) ensure-tap-devices
 	cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark network-throughput \
