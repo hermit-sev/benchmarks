@@ -253,3 +253,14 @@ bench-memory-qemu-alma: images/alma-linux.qcow2
 	  --out-dir $(OUT_DIR)
 
 bench-all: bench-hello-world bench-python bench-scaling bench-memory-qemu-alma
+
+clean:
+	sudo scripts/create_tap.sh --delete
+	rm -rf images/hello-hermit \
+	 images/hello-hermit-snapshot \
+	 images/hello-hermit-pvh \
+	 images/hello-hermit-pvh-cloud-hypervisor \
+	 images/network-bench-hermit \
+	 images/network-bench-hermit-snapshot \
+	 images/hermit-loader-x86_64 \
+	 images/hermit-loader-x86_64-fc
