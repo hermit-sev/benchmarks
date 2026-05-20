@@ -1,5 +1,5 @@
-use std::io::Write;
-use std::net::{Shutdown, TcpStream};
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::thread;
 
 use anyhow::{Context, Result};
@@ -12,17 +12,19 @@ use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
 
-/// Guest address on the Hermit TAP network (`tap10`).
+/// Host-side gateway on the TAP bridge (`bridge0`).
+const HERMIT_GATEWAY: &str = "10.0.5.2";
+/// Guest address on the Hermit TAP network.
 const HERMIT_IP: &str = "10.0.5.3";
 const TAP_NAME: &str = "tap10";
 const BENCH_PORT: u16 = 9975;
 const TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
-pub struct NetworkThroughput;
+pub struct NetworkThroughputReceive;
 
-impl Benchmark for NetworkThroughput {
+impl Benchmark for NetworkThroughputReceive {
     fn slug() -> &'static str {
-        "network_throughput"
+        "network_throughput_receive"
     }
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
@@ -48,6 +50,53 @@ impl Benchmark for NetworkThroughput {
             let mut opts = opts.clone();
             opts.ip_addr = Some(HERMIT_IP.to_string());
             perform_guest_receive_benchmark(backend.as_ref(), &opts)
+        })?;
+
+        Ok(Self::into_result(
+            platform,
+            "bits/s",
+            args.iterations,
+            samples,
+            args.concurrency,
+        ))
+    }
+}
+
+pub struct NetworkThroughputSend;
+
+impl Benchmark for NetworkThroughputSend {
+    fn slug() -> &'static str {
+        "network_throughput_send"
+    }
+
+    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+        let platform = args.platform()?;
+        let test_argument = format!("{HERMIT_GATEWAY}:{BENCH_PORT}/{TOTAL_BYTES}");
+        let mut opts = network_spawn_opts(
+            args,
+            vec![
+                "--",
+                "testname=send_bench",
+                &format!("test_argument={test_argument}"),
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        )?;
+
+        opts.capture_guest_output = true;
+        let backend = from_platform(platform, &opts)?;
+
+        opts.network = Some(NetworkConfig::Tap {
+            name: "tap11".to_string(),
+        });
+
+        let name = Self::criterion_name(&platform, args.concurrency);
+
+        let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
+            let mut opts = opts.clone();
+            opts.ip_addr = Some(HERMIT_IP.to_string());
+            perform_guest_send_benchmark(backend.as_ref(), &opts)
         })?;
 
         Ok(Self::into_result(
@@ -92,6 +141,23 @@ fn perform_guest_receive_benchmark(
     Ok(bps.round() as u64)
 }
 
+/// Guest sends; host receives on the TAP gateway address.
+fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpts) -> Result<u64> {
+    let bind_addr = format!("{HERMIT_GATEWAY}:{BENCH_PORT}");
+    let host = thread::spawn(move || host_receive(&bind_addr));
+
+    let vm = backend.spawn(opts)?;
+    let output = vm.wait()?;
+    host.join()
+        .map_err(|_| anyhow::anyhow!("host receive thread panicked"))??;
+
+    let stdout = output
+        .stdout
+        .with_context(|| "guest produced no stdout (set capture_guest_output on SpawnOpts)")?;
+    let bps = parse_guest_throughput(&stdout, "sending")?;
+    Ok(bps.round() as u64)
+}
+
 fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
     let mut stream =
         TcpStream::connect(peer_addr).with_context(|| format!("connect to {peer_addr}"))?;
@@ -110,6 +176,24 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
     stream
         .shutdown(Shutdown::Write)
         .context("half-close send stream")
+}
+
+fn host_receive(bind_addr: &str) -> Result<()> {
+    let listener = TcpListener::bind(bind_addr)
+        .with_context(|| format!("bind TCP listener on {bind_addr}"))?;
+    let (mut stream, _peer) = listener.accept().context("accept guest connection")?;
+    stream
+        .set_nodelay(true)
+        .context("enable TCP_NODELAY on accepted stream")?;
+
+    let mut buf = vec![0u8; 8192];
+    loop {
+        let n = stream.read(&mut buf).context("read from guest")?;
+        if n == 0 {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn parse_guest_throughput(output: &str, label: &str) -> Result<f64> {
@@ -133,5 +217,12 @@ mod tests {
         let output = "Throughput (receiving): 123.45 Mbit/s\n";
         let bps = parse_guest_throughput(output, "receiving").unwrap();
         assert!((bps - 123_450_000.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn parse_send_line() {
+        let output = "Throughput (sending): 456.78 Mbit/s\n";
+        let bps = parse_guest_throughput(output, "sending").unwrap();
+        assert!((bps - 456_780_000.0).abs() < 1.0);
     }
 }

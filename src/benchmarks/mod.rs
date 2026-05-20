@@ -16,7 +16,7 @@ pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
     use benchmark::Benchmark;
     use hello_world_duration::HelloWorldRoundtrip;
     use memory_overhead::MemoryOverhead;
-    use network_throughput::NetworkThroughput;
+    use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
     use python_roundtrip::PythonRoundtrip;
     use scaling::Scaling;
 
@@ -25,7 +25,8 @@ pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
         BenchmarkKind::PythonRoundtrip => PythonRoundtrip::run(args),
         BenchmarkKind::Scaling => Scaling::run(args),
         BenchmarkKind::MemoryOverhead => MemoryOverhead::run(args),
-        BenchmarkKind::NetworkThroughput => NetworkThroughput::run(args),
+        BenchmarkKind::NetworkThroughputReceive => NetworkThroughputReceive::run(args),
+        BenchmarkKind::NetworkThroughputSend => NetworkThroughputSend::run(args),
     }
 }
 

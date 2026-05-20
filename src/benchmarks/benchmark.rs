@@ -1,8 +1,11 @@
 use anyhow::Result;
 
 use crate::benchmarks::{
-    hello_world_duration::HelloWorldRoundtrip, memory_overhead::MemoryOverhead,
-    network_throughput::NetworkThroughput, python_roundtrip::PythonRoundtrip, scaling::Scaling,
+    hello_world_duration::HelloWorldRoundtrip,
+    memory_overhead::MemoryOverhead,
+    network_throughput::{NetworkThroughputReceive, NetworkThroughputSend},
+    python_roundtrip::PythonRoundtrip,
+    scaling::Scaling,
 };
 use crate::cli::RunArgs;
 use crate::hypervisor::Platform;
@@ -52,7 +55,8 @@ pub enum BenchmarkKind {
     PythonRoundtrip,
     Scaling,
     MemoryOverhead,
-    NetworkThroughput,
+    NetworkThroughputReceive,
+    NetworkThroughputSend,
 }
 
 impl BenchmarkKind {
@@ -62,7 +66,8 @@ impl BenchmarkKind {
             Self::PythonRoundtrip => PythonRoundtrip::slug(),
             Self::Scaling => Scaling::slug(),
             Self::MemoryOverhead => MemoryOverhead::slug(),
-            Self::NetworkThroughput => NetworkThroughput::slug(),
+            Self::NetworkThroughputReceive => NetworkThroughputReceive::slug(),
+            Self::NetworkThroughputSend => NetworkThroughputSend::slug(),
         }
     }
 }

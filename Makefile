@@ -160,24 +160,45 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 
 # --- network_throughput (not yet implemented in hyperbench) ---
 
-bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN) ensure-tap-devices
+bench-network-receive-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN) ensure-tap-devices
 	cargo run --release -- run \
 	  --platform uhyve-hermit \
-	  --benchmark network-throughput \
+	  --benchmark network-throughput-receive \
+	  --hermit-image images/network-bench-hermit \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+	
+bench-network-send-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN) ensure-tap-devices
+	cargo run --release -- run \
+	  --platform uhyve-hermit \
+	  --benchmark network-throughput-send \
 	  --hermit-image images/network-bench-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --iterations $(NETWORK_ITERATIONS) \
 	  --out-dir $(OUT_DIR)
 
-bench-network-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN) ensure-tap-devices
+bench-network-uhyve-hermit: bench-network-receive-uhyve-hermit bench-network-send-uhyve-hermit
+
+bench-network-receive-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN) ensure-tap-devices
 	cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
-	  --benchmark network-throughput \
+	  --benchmark network-throughput-receive \
 	  --hermit-image images/network-bench-hermit-snapshot \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --iterations $(NETWORK_ITERATIONS) \
 	  --out-dir $(OUT_DIR)
 
+bench-network-send-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN) ensure-tap-devices
+	cargo run --release -- run \
+	  --platform uhyve-snapshot-hermit \
+	  --benchmark network-throughput-send \
+	  --hermit-image images/network-bench-hermit-snapshot \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-uhyve-snapshot-hermit: bench-network-receive-uhyve-snapshot-hermit bench-network-send-uhyve-snapshot-hermit
 
 
 # --- python_roundtrip ---
