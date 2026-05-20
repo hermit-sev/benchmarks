@@ -13,7 +13,7 @@ use crate::result::BenchmarkResult;
 use super::benchmark::Benchmark;
 
 /// Host-side gateway on the TAP bridge (`bridge0`).
-const HERMIT_GATEWAY: &str = "10.0.5.2";
+const HERMIT_GATEWAY: &str = "10.0.5.1";
 /// Guest address on the Hermit TAP network.
 const HERMIT_IP: &str = "10.0.5.3";
 const TAP_NAME: &str = "tap10";
