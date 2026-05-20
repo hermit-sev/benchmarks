@@ -18,7 +18,7 @@ OUT_DIR ?= results
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
 	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh \
-	images/hello-hermit-pvh-cloud-hypervisor $(UHYVE_BIN) images/network-bench-hermit images/network-bench-hermit-snapshot images/network-bench-hermit-pvh
+	images/hello-hermit-pvh-cloud-hypervisor $(UHYVE_BIN) images/network-bench-hermit images/network-bench-hermit-snapshot images/network-bench-hermit-pvh images/network-bench-hermit-pvh-cloud-hypervisor
 
 all: bench-all
 
@@ -83,6 +83,11 @@ images/network-bench-hermit-pvh:
 images/network-bench-hermit-pvh-firecracker:
 	@echo "Building images/network-bench-hermit-pvh-firecracker"
 	cd images/network-bench-pvh && cargo rustc --release --features pci-network --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cp images/network-bench-pvh/target/x86_64-unknown-hermit/release/network-bench $@
+
+images/network-bench-hermit-pvh-cloud-hypervisor:
+	@echo "Building $@"
+	cd images/network-bench-pvh && cargo rustc --release --features pci-network,cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/network-bench-pvh/target/x86_64-unknown-hermit/release/network-bench $@
 
 images/network-bench-hermit-snapshot:
@@ -268,6 +273,23 @@ bench-network-send-firecracker-hermit: $(FIRECRACKER_BIN) images/network-bench-h
 
 bench-network-firecracker-hermit: bench-network-receive-firecracker-hermit bench-network-send-firecracker-hermit
 
+bench-network-receive-cloud-hypervisor-hermit: cloud-hypervisor-static images/network-bench-hermit-pvh-cloud-hypervisor ensure-tap-devices
+	cargo run --release -- run \
+	  --platform cloud-hypervisor \
+	  --benchmark network-throughput-receive \
+	  --hermit-image images/network-bench-hermit-pvh-cloud-hypervisor \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-send-cloud-hypervisor-hermit: cloud-hypervisor-static images/network-bench-hermit-pvh-cloud-hypervisor ensure-tap-devices
+	cargo run --release -- run \
+	  --platform cloud-hypervisor \
+	  --benchmark network-throughput-send \
+	  --hermit-image images/network-bench-hermit-pvh-cloud-hypervisor \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
+bench-network-cloud-hypervisor-hermit: bench-network-receive-cloud-hypervisor-hermit bench-network-send-cloud-hypervisor-hermit
 
 # --- python_roundtrip ---
 

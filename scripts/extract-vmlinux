@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Extract an uncompressed vmlinux ELF from a Linux kernel image (bzImage/vmlinuz).
+# Adapted from the kernel tree's scripts/extract-vmlinux.
+#
+# Many decompressors exit with a non-zero status because of trailing garbage
+# after the embedded kernel payload; that is expected. We rely on `check_vmlinux`
+# to validate the result instead of the pipeline exit code.
+
+check_vmlinux() {
+    readelf -h "$1" >/dev/null 2>&1 || return 1
+    cat "$1"
+    exit 0
+}
+
+try_decompress() {
+    # $1: magic bytes
+    # $2: substitution charset (must match length of $1)
+    # $3: decompression command
+    for pos in $(tr "$1\n$2" "\n$2=" < "$img" | grep -abo "^$2" | cut -d: -f1); do
+        tail -c +"$pos" "$img" 2>/dev/null | $3 > "$tmp" 2>/dev/null
+        check_vmlinux "$tmp"
+    done
+}
+
+img=${1:?Usage: $0 <kernel-image>}
+tmp=$(mktemp /tmp/extract-vmlinux-XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+
+# Maybe the input is already an uncompressed ELF.
+check_vmlinux "$img" 2>/dev/null || true
+
+try_decompress '\037\213\010'     xy    gunzip
+try_decompress '\3757zXZ\000'     abcde unxz
+try_decompress 'BZh'              xy    bunzip2
+try_decompress '\135\0\0\0'       xxx   unlzma
+try_decompress '\211\114\132'     xy    'lzop -d'
+try_decompress '\002!L\030'       xxx   'lz4 -d'
+try_decompress '(\265/\375'       xxx   unzstd
+
+echo "extract-vmlinux: could not find an ELF payload in $img" >&2
+exit 1
