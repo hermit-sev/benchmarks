@@ -89,6 +89,7 @@ impl RunArgs {
             network: None,
             kernel_args: Vec::new(),
             capture_guest_output: false,
+            ip_addr: None,
         })
     }
 

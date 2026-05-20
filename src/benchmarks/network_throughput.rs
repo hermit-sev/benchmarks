@@ -2,12 +2,12 @@ use std::io::Write;
 use std::net::{Shutdown, TcpStream};
 use std::thread;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use regex::Regex;
 
 use crate::cli::RunArgs;
 use crate::criterion_runner;
-use crate::hypervisor::{HypervisorBackend, NetworkConfig, SpawnOpts};
+use crate::hypervisor::{from_platform, HypervisorBackend, NetworkConfig, SpawnOpts};
 use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
@@ -27,8 +27,7 @@ impl Benchmark for NetworkThroughput {
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
         let platform = args.platform()?;
-        let backend = args.backend()?;
-        let opts = network_spawn_opts(
+        let mut opts = network_spawn_opts(
             args,
             vec!["--", "testname=receive_bench", "test_argument="]
                 .iter()
@@ -36,9 +35,18 @@ impl Benchmark for NetworkThroughput {
                 .collect(),
         )?;
 
+        opts.capture_guest_output = true;
+        let backend = from_platform(platform, &opts)?;
+
+        opts.network = Some(NetworkConfig::Tap {
+            name: "tap11".to_string(),
+        });
+
         let name = Self::criterion_name(&platform, args.concurrency);
 
         let samples = criterion_runner::measure_values(&name, args.iterations, || {
+            let mut opts = opts.clone();
+            opts.ip_addr = Some(HERMIT_IP.to_string());
             perform_guest_receive_benchmark(backend.as_ref(), &opts)
         })?;
 
@@ -68,11 +76,11 @@ fn perform_guest_receive_benchmark(
     backend: &dyn HypervisorBackend,
     opts: &SpawnOpts,
 ) -> Result<f64> {
-    println!("Performing guest receive benchmark with {TOTAL_BYTES} bytes");
-    let peer = format!("{HERMIT_IP}:{BENCH_PORT}");
-    let host = thread::spawn(move || host_send(&peer, TOTAL_BYTES));
+    // println!("Performing guest receive benchmark with {TOTAL_BYTES} bytes");
+    let peer = format!("{ip}:{BENCH_PORT}", ip = opts.ip_addr.as_ref().unwrap());
 
     let vm = backend.spawn(opts)?;
+    let host = thread::spawn(move || host_send(&peer, TOTAL_BYTES));
     let output = vm.wait()?;
     host.join()
         .map_err(|_| anyhow::anyhow!("host send thread panicked"))??;

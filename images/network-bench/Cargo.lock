@@ -21,7 +21,7 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 [[package]]
 name = "hermit"
 version = "0.13.2"
-source = "git+ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git?branch=uhyve-msg#4ffeb9ec2397b3ae8bfd39efb162a84558b58c4f"
+source = "git+ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git?branch=uhyve-msg#946b8a458fb90d07ce227475906305e55a3b6461"
 dependencies = [
  "cc",
  "home",

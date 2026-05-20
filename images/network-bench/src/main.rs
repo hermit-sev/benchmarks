@@ -77,13 +77,13 @@ fn receive_bench() -> Result<(), Error> {
 
 #[cfg(feature = "snapshot")]
 unsafe extern "C" {
-	fn sys_snapshot() -> u32;
+	fn sys_snapshot(resume_params: *mut u8, len: u64) -> u64 ;
 }
 
 fn main() {
 	#[cfg(feature = "snapshot")]
 	unsafe {
-		sys_snapshot();
+		sys_snapshot(std::ptr::null_mut(), 0);
 	}
 	let args: Vec<String> = env::args().collect();
 	let testname = &args[1].split('=').collect::<Vec<_>>()[1];

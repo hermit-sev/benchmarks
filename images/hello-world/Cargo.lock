@@ -28,7 +28,7 @@ dependencies = [
 [[package]]
 name = "hermit"
 version = "0.13.2"
-source = "git+ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git?branch=uhyve-msg#4ffeb9ec2397b3ae8bfd39efb162a84558b58c4f"
+source = "git+ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git?branch=uhyve-msg#2568ea294551c95d98c37c0adc4ebded940bd2f8"
 dependencies = [
  "cc",
  "home",

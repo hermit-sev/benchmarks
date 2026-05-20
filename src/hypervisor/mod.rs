@@ -87,6 +87,7 @@ pub struct SpawnOpts {
     pub kernel_args: Vec<String>,
     /// Capture guest serial output into a buffer.
     pub capture_guest_output: bool,
+    pub ip_addr: Option<String>,
 }
 
 pub struct VmOutput {

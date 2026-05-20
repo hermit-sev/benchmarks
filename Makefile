@@ -18,7 +18,7 @@ OUT_DIR ?= results
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
 	images/hello-hermit images/python-hermit images/alma-linux.qcow2 images/linux-python.qcow2 \
 	images/minimal-linux.qcow2 images/hello-hermit-snapshot images/python-hermit images/hello-hermit-pvh \
-	images/hello-hermit-pvh-cloud-hypervisor
+	images/hello-hermit-pvh-cloud-hypervisor $(UHYVE_BIN) images/network-bench-hermit images/network-bench-hermit-snapshot
 
 all: bench-all
 
@@ -73,6 +73,10 @@ images/network-bench-hermit:
 	cd images/network-bench && cargo build --release --target x86_64-unknown-hermit
 	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
 
+images/network-bench-hermit-snapshot:
+	@echo "Building images/network-bench-hermit-snapshot"
+	cd images/network-bench && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features snapshot --target x86_64-unknown-hermit
+	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -162,6 +166,16 @@ bench-network-uhyve-hermit: images/network-bench-hermit $(UHYVE_BIN)
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --iterations $(NETWORK_ITERATIONS) \
 	  --out-dir $(OUT_DIR)
+
+bench-network-uhyve-snapshot-hermit: images/network-bench-hermit-snapshot $(UHYVE_BIN)
+	cargo run --release -- run \
+	  --platform uhyve-snapshot-hermit \
+	  --benchmark network-throughput \
+	  --hermit-image images/network-bench-hermit-snapshot \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --out-dir $(OUT_DIR)
+
 
 
 # --- python_roundtrip ---
