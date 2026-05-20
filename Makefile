@@ -27,7 +27,7 @@ check-deps:
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
 ensure-tap-devices:
-	@test -e /sys/class/net/tap10 || echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && sudo scripts/create_tap.sh
+	@test -e /sys/class/net/tap10 || (echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && sudo scripts/create_tap.sh)
 
 # --- hypervisors ---
 
