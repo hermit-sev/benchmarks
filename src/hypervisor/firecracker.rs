@@ -123,7 +123,7 @@ struct VmConfig {
     drives: Vec<serde_json::Value>,
     #[serde(rename = "machine-config")]
     machine_config: MachineConfiguration,
-    #[serde(rename = "network-interfaces")]
+    #[serde(rename = "network-interfaces", skip_serializing_if = "Option::is_none")]
     network_interfaces: Option<Vec<NetworkInterface>>,
 }
 
