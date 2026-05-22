@@ -91,7 +91,7 @@ pub struct SpawnOpts {
 }
 
 pub struct VmOutput {
-    pub exit_code: i32,
+    pub _exit_code: i32,
     pub stdout: Option<String>,
 }
 
@@ -108,7 +108,7 @@ impl VmProcess {
                 let stdout = child.stdout.take().map(stdout_to_string).transpose()?;
                 let status = child.wait().context("wait for guest process")?;
                 Ok(VmOutput {
-                    exit_code: status.code().unwrap_or(-1),
+                    _exit_code: status.code().unwrap_or(-1),
                     stdout,
                 })
             }

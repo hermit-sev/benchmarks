@@ -6,7 +6,7 @@
 
 RANGE_START=10
 RANGE_END=21
-BRIDGE_IP=10.0.5.1
+BRIDGE_IP=10.0.5.2
 
 if [ "$1" = "--delete" ]; then
     echo "Deleting tap devices tap10 to tap21 and bridge0 interface"

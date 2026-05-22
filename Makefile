@@ -51,7 +51,7 @@ $(FIRECRACKER_BIN):
 
 images/hello-hermit:
 	@echo "Building images/hello-hermit"
-	cd images/hello-world && cargo build --release --target x86_64-unknown-hermit
+	cd images/hello-world && cargo build --release --features uhyve --target x86_64-unknown-hermit
 	cp images/hello-world/target/x86_64-unknown-hermit/release/hello-world $@
 
 images/hello-hermit-snapshot:
@@ -72,7 +72,7 @@ images/hello-hermit-pvh-cloud-hypervisor:
 
 images/network-bench-hermit:
 	@echo "Building images/network-bench-hermit"
-	cd images/network-bench && cargo build --release --target x86_64-unknown-hermit
+	cd images/network-bench && cargo build --release --features uhyve --target x86_64-unknown-hermit
 	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
 
 images/network-bench-hermit-pvh:
@@ -170,8 +170,9 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-dir $(OUT_DIR)
 
-
-# bench-hello-world: bench-hello-uhyve-hermit bench-hello-qemu-alma
+bench-hello-hermit: bench-hello-uhyve-hermit bench-hello-uhyve-snapshot-hermit bench-hello-qemu-hermit bench-hello-qemu-microvm-hermit bench-hello-cloud-hypervisor-hermit bench-hello-firecracker-hermit
+	
+# bench-hello-world: bench-hello-hermit bench-hello-qemu-alma
 
 # --- network_throughput (not yet implemented in hyperbench) ---
 
@@ -290,6 +291,8 @@ bench-network-send-cloud-hypervisor-hermit: cloud-hypervisor-static images/netwo
 	  --out-dir $(OUT_DIR)
 
 bench-network-cloud-hypervisor-hermit: bench-network-receive-cloud-hypervisor-hermit bench-network-send-cloud-hypervisor-hermit
+
+bench-network-hermit: bench-network-uhyve-hermit bench-network-uhyve-snapshot-hermit bench-network-qemu-hermit bench-network-qemu-microvm-hermit bench-network-firecracker-hermit bench-network-cloud-hypervisor-hermit
 
 # --- python_roundtrip ---
 

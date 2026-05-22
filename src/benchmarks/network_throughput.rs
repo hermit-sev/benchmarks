@@ -13,7 +13,7 @@ use crate::result::BenchmarkResult;
 use super::benchmark::Benchmark;
 
 /// Host-side gateway on the TAP bridge (`bridge0`).
-const HERMIT_GATEWAY: &str = "10.0.5.1";
+const HERMIT_GATEWAY: &str = "10.0.5.2";
 /// Guest address on the Hermit TAP network.
 const HERMIT_IP: &str = "10.0.5.3";
 const TAP_NAME: &str = "tap10";
@@ -111,7 +111,7 @@ impl Benchmark for NetworkThroughputSend {
 
 fn network_spawn_opts(args: &RunArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
     let mut opts = args.spawn_opts()?;
-    opts.memory_mb = 1024;
+    opts.memory_mb = 2048;
     opts.network = Some(NetworkConfig::Tap {
         name: TAP_NAME.to_string(),
     });

@@ -246,6 +246,8 @@ fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> 
     cmd.args(args);
     if capture_guest_output {
         cmd.stdout(Stdio::piped());
+    } else {
+        cmd.stdout(Stdio::null());
     }
     let child = cmd.spawn().context("spawn qemu-system-x86_64")?;
     Ok(VmProcess::Process(child))

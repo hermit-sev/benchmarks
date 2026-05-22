@@ -108,7 +108,7 @@ impl HypervisorBackend for UhyveSnapshotBackend {
             let res = vm.run(None);
             anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
             Ok(VmOutput {
-                exit_code: res.code,
+                _exit_code: res.code,
                 stdout: res.output,
             })
         });

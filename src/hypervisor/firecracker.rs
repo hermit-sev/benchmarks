@@ -89,6 +89,8 @@ impl FirecrackerBackend {
             .arg("--enable-pci");
         if capture_guest_output {
             cmd.stdout(Stdio::piped());
+        } else {
+            cmd.stdout(Stdio::null());
         }
         cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
         let child = cmd.spawn().with_context(|| {
