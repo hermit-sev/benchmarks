@@ -13,6 +13,8 @@ MEMORY_ITERATIONS ?= 10
 NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
+HELLO_LINUX_ELF := images/hello-world/target/release/hello-world
+ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
 # The images are phony, despite being actual files, as rebuilding them using cargo has basically zero cost but ensures them being up to date.
 .PHONY: all bench-all bench-hello-world bench-python bench-scaling check-deps \
@@ -47,6 +49,9 @@ $(FIRECRACKER_BIN):
 	mv release-v1.15.1-x86_64/ firecracker-tools
 	rm firecracker.tgz
 
+$(ALMA_BASE_IMAGE):
+	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2 -O $@
+
 # --- images ---
 
 images/hello-hermit:
@@ -69,6 +74,13 @@ images/hello-hermit-pvh-cloud-hypervisor:
 	cd images/hello-world-pvh && cargo rustc --release --features cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-world-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
+$(HELLO_LINUX_ELF):
+	cd images/hello-world && cargo build --release
+
+images/hello-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello-world/benchmark.service
+	@echo "Building $@"
+	cp $(ALMA_BASE_IMAGE) $@
+	scripts/virt-customize.sh $@ $(HELLO_LINUX_ELF) images/hello-world/benchmark.service
 
 images/network-bench-hermit:
 	@echo "Building images/network-bench-hermit"
@@ -98,9 +110,6 @@ images/network-bench-hermit-snapshot:
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
 	@test -e $@ || (echo "missing $@ — add a recipe or create the file" && exit 1)
-
-images/alma-linux.qcow2:
-	@test -e $@ || (echo "missing $@ — place Alma Linux qcow2 here" && exit 1)
 
 images/linux-python.qcow2:
 	@test -e $@ || (echo "missing $@ — place Linux python qcow2 here" && exit 1)
@@ -171,6 +180,14 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 	  --out-dir $(OUT_DIR)
 
 bench-hello-hermit: bench-hello-uhyve-hermit bench-hello-uhyve-snapshot-hermit bench-hello-qemu-hermit bench-hello-qemu-microvm-hermit bench-hello-cloud-hypervisor-hermit bench-hello-firecracker-hermit
+
+bench-hello-linux-alma: images/hello-linux-alma.qcow2
+	cargo run --release -- run \
+	  --platform qemu-alma-linux \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --disk images/hello-linux-alma.qcow2 \
+	  --out-dir $(OUT_DIR)
 	
 # bench-hello-world: bench-hello-hermit bench-hello-qemu-alma
 
