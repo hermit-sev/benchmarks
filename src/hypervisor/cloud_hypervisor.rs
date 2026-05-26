@@ -13,9 +13,40 @@ impl HypervisorBackend for CloudHypervisorBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
         let args = base_args(opts);
         match &opts.guest {
-            GuestImage::HermitImage(app) => spawn_pvh(args, app, opts.capture_guest_output),
-            GuestImage::LinuxImage { .. } | GuestImage::KernelAndInitrd { .. } => {
-                bail!("cloud-hypervisor backend is not yet implemented")
+            GuestImage::HermitImage(app) => {
+                let cmdline = opts.kernel_args.join(" ");
+                spawn_pvh(args, app, &cmdline, opts.capture_guest_output)
+            }
+            GuestImage::LinuxImage {
+                disk,
+                kernel,
+                initramfs,
+            } => {
+                let kernel = kernel
+                    .as_ref()
+                    .context("--kernel is required for cloud-hypervisor Linux disk boot")?;
+                // vda4 matches is the AlmaLinux 10 GenericCloud layout.
+                // `ro` + `systemd.volatile=overlay` lets us mark the host disk
+                // read-only (see `readonly=on` below) while still letting systemd
+                // boot: /etc becomes an overlayfs and /var a tmpfs.
+                const DEFAULT_CMDLINE: &str =
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay";
+                let cmdline = if opts.kernel_args.is_empty() {
+                    DEFAULT_CMDLINE.to_string()
+                } else {
+                    format!("{} {}", DEFAULT_CMDLINE, opts.kernel_args.join(" "))
+                };
+                spawn_linux_disk(
+                    args,
+                    kernel,
+                    initramfs.as_deref(),
+                    disk,
+                    &cmdline,
+                    opts.capture_guest_output,
+                )
+            }
+            GuestImage::KernelAndInitrd { .. } => {
+                bail!("cloud-hypervisor: kernel+initrd boot without a disk is not implemented")
             }
         }
     }
@@ -33,13 +64,6 @@ fn base_args(opts: &SpawnOpts) -> Vec<String> {
         "tty".into(),
     ];
 
-    if !opts.kernel_args.is_empty() {
-        args.push("--cmdline".into());
-        let cmdline = opts.kernel_args.join(" ");
-        // Cloud Hypervisor requires escaped hyphens in the cmdline, otherwise it will interpret them as cloud-hypervisor options.
-        args.push(cmdline.replace('-', r"\-"));
-    }
-
     if let Some(network) = &opts.network {
         match network {
             NetworkConfig::Tap { name } => {
@@ -52,11 +76,51 @@ fn base_args(opts: &SpawnOpts) -> Vec<String> {
     args
 }
 
-fn spawn_pvh(mut args: Vec<String>, app: &Path, capture_guest_output: bool) -> Result<VmProcess> {
+/// Cloud Hypervisor interprets unescaped hyphens in the cmdline as its own
+/// option prefixes, so escape them before passing the string through.
+fn append_cmdline(args: &mut Vec<String>, cmdline: &str) {
+    if cmdline.is_empty() {
+        return;
+    }
+    args.push("--cmdline".into());
+    args.push(cmdline.replace('-', r"\-"));
+}
+
+fn spawn_pvh(
+    mut args: Vec<String>,
+    app: &Path,
+    cmdline: &str,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
+    append_cmdline(&mut args, cmdline);
     args.push("--kernel".into());
     args.push(app.to_string_lossy().into_owned());
+    spawn(&args, capture_guest_output, "pvh")
+}
+
+fn spawn_linux_disk(
+    mut args: Vec<String>,
+    kernel: &Path,
+    initramfs: Option<&Path>,
+    disk: &Path,
+    cmdline: &str,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
+    append_cmdline(&mut args, cmdline);
+    args.push("--kernel".into());
+    args.push(kernel.to_string_lossy().into_owned());
+    if let Some(initramfs) = initramfs {
+        args.push("--initramfs".into());
+        args.push(initramfs.to_string_lossy().into_owned());
+    }
+    args.push("--disk".into());
+    args.push(format!("path={},readonly=on", disk.to_string_lossy()));
+    spawn(&args, capture_guest_output, "linux-disk")
+}
+
+fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmProcess> {
     let child = Command::new("./cloud-hypervisor-static")
-        .args(&args)
+        .args(args)
         .stdout(if capture_guest_output {
             Stdio::piped()
         } else {
@@ -64,6 +128,6 @@ fn spawn_pvh(mut args: Vec<String>, app: &Path, capture_guest_output: bool) -> R
         })
         .stderr(Stdio::null()) // cloud-hypervisor warns about already present tap devices -> ignore stderr
         .spawn()
-        .context("spawn cloud-hypervisor-static for pvh")?;
+        .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))?;
     Ok(VmProcess::Process(child))
 }

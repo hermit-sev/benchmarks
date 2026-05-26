@@ -93,7 +93,7 @@ images/hello-linux-alma-firecracker.raw: images/hello-linux-alma-firecracker.qco
 	qemu-img convert -O raw $< $@
 
 # Extract the in-guest kernel and initramfs from the qcow2 via libguestfs.
-images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/initramfs.img &: images/hello-linux-alma-firecracker.qcow2
+images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/initramfs.img &: images/hello-linux-alma.qcow2
 	@echo "Extracting kernel and initramfs from $<"
 	@mkdir -p images/hello-linux-alma-extracted
 	virt-get-kernel -a $< -o images/hello-linux-alma-extracted
@@ -221,6 +221,16 @@ bench-hello-firecracker-linux-alma: $(FIRECRACKER_BIN) images/hello-linux-alma-f
 	  --kernel images/hello-linux-alma-extracted/vmlinux \
 	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/hello-linux-alma.qcow2 images/hello-linux-alma-extracted/vmlinux images/hello-linux-alma-extracted/initramfs.img
+	cargo run --release -- run \
+	  --platform cloud-hypervisor \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --disk images/hello-linux-alma.qcow2 \
+	  --kernel images/hello-linux-alma-extracted/vmlinux \
+	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
 	  --out-dir $(OUT_DIR)
 	
 # bench-hello-world: bench-hello-hermit bench-hello-qemu-alma
