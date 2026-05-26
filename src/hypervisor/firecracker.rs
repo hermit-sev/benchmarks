@@ -43,11 +43,13 @@ impl FirecrackerBackend {
                     // When `is_root_device` is true, firecracker appends `root=/dev/vda` (or `root=PARTUUID=...`) to the kernel cmdline,
                     // which would override the partition-specific `root=` we set below
                     is_root_device: false,
-                    is_read_only: false,
+                    is_read_only: true,
                 }];
                 // The root partition is image-specific; vda4 matches the AlmaLinux 10
                 // GenericCloud layout (vda1=BIOS boot, vda2=EFI, vda3=/boot, vda4=/).
-                let boot_args = "console=ttyS0 reboot=k panic=1 root=/dev/vda4 rw".to_string();
+                let boot_args =
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay"
+                        .to_string();
                 (kernel, initramfs.clone(), Some(drives), Some(boot_args))
             }
         };
