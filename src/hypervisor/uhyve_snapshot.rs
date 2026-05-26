@@ -93,7 +93,7 @@ impl UhyveSnapshotBackend {
                 Ok(Self { snapshot })
             }
             GuestImage::LinuxImage(_) => bail!("uhyve does not support Linux disk images"),
-            GuestImage::LinuxElf(_) => bail!("uhyve does not support linux-elf boot"),
+            GuestImage::KernelAndInitrd { .. } => bail!("uhyve does not support linux-elf boot"),
         }
     }
 }

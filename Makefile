@@ -181,9 +181,9 @@ bench-hello-firecracker-hermit: $(FIRECRACKER_BIN) images/hello-hermit-pvh
 
 bench-hello-hermit: bench-hello-uhyve-hermit bench-hello-uhyve-snapshot-hermit bench-hello-qemu-hermit bench-hello-qemu-microvm-hermit bench-hello-cloud-hypervisor-hermit bench-hello-firecracker-hermit
 
-bench-hello-linux-alma: images/hello-linux-alma.qcow2
+bench-hello-qemu-linux-alma: images/hello-linux-alma.qcow2
 	cargo run --release -- run \
-	  --platform qemu-alma-linux \
+	  --platform qemu-disk-linux \
 	  --benchmark hello-world-roundtrip \
 	  --iterations $(HELLO_ITERATIONS) \
 	  --disk images/hello-linux-alma.qcow2 \
@@ -324,7 +324,7 @@ bench-python-uhyve-hermit: build/uhyve/uhyve images/python-hermit
 
 bench-python-qemu-alma: images/linux-python.qcow2
 	cargo run --release -- run \
-	  --platform qemu-alma-linux \
+	  --platform qemu-disk-linux \
 	  --benchmark python-roundtrip \
 	  --iterations $(PYTHON_ITERATIONS) \
 	  --disk images/linux-python.qcow2 \

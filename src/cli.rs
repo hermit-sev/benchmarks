@@ -43,8 +43,13 @@ pub struct RunArgs {
     #[arg(long)]
     pub disk: Option<PathBuf>,
 
+    /// Linux kernel image for direct boot (e.g. `vmlinuz`, `bzImage`).
     #[arg(long)]
-    pub linux_elf: Option<PathBuf>,
+    pub kernel: Option<PathBuf>,
+
+    /// Optional initramfs paired with `--kernel`.
+    #[arg(long)]
+    pub initramfs: Option<PathBuf>,
 
     #[arg(long)]
     pub concurrency: Option<usize>,
@@ -62,10 +67,16 @@ impl RunArgs {
             GuestImage::HermitImage(path.clone())
         } else if let Some(path) = &self.disk {
             GuestImage::LinuxImage(path.clone())
-        } else if let Some(path) = &self.linux_elf {
-            GuestImage::LinuxElf(path.clone())
+        } else if let Some(kernel) = &self.kernel {
+            GuestImage::KernelAndInitrd {
+                kernel: kernel.clone(),
+                initramfs: self.initramfs.clone(),
+            }
         } else {
-            bail!("one of --hermit-image, --disk, or --linux-elf is required");
+            if self.initramfs.is_some() {
+                bail!("--initramfs requires --kernel");
+            }
+            bail!("one of --hermit-image, --disk, or --kernel is required");
         };
 
         if self.loader.is_some() {

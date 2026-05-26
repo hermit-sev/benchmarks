@@ -10,8 +10,8 @@ use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 #[derive(Debug, Clone, Copy)]
 pub enum QemuProfile {
     Hermit,
-    AlmaLinux,
-    MinimalLinux,
+    DiskLinux,
+    KernelAndInitrd,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -50,22 +50,24 @@ impl HypervisorBackend for QemuBackend {
                 spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output)
             }
             GuestImage::LinuxImage(disk) => {
-                if !matches!(
-                    self.profile,
-                    QemuProfile::AlmaLinux | QemuProfile::MinimalLinux
-                ) {
+                if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                spawn_linux_image(base_args, disk, opts.capture_guest_output)
+                if !opts.kernel_args.is_empty() {
+                    bail!("kernel arguments are not supported when running Linux on QEMU");
+                }
+                spawn_linux_image(base_args, disk, &Transport::Pci, opts.capture_guest_output)
             }
-            GuestImage::LinuxElf(kernel) => {
-                if !matches!(
-                    self.profile,
-                    QemuProfile::AlmaLinux | QemuProfile::MinimalLinux
-                ) {
+            GuestImage::KernelAndInitrd { kernel, initramfs } => {
+                if !matches!(self.profile, QemuProfile::KernelAndInitrd) {
                     bail!("this QEMU platform does not support linux-elf boot");
                 }
-                spawn_linux_elf(base_args, kernel, opts.capture_guest_output)
+                spawn_linux_elf(
+                    base_args,
+                    kernel,
+                    initramfs.as_deref(),
+                    opts.capture_guest_output,
+                )
             }
         };
 
@@ -123,22 +125,29 @@ impl HypervisorBackend for QemuMicrovmBackend {
             }
 
             GuestImage::LinuxImage(disk) => {
-                if !matches!(
-                    self.profile,
-                    QemuProfile::AlmaLinux | QemuProfile::MinimalLinux
-                ) {
+                if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                spawn_linux_image(base_args, disk, opts.capture_guest_output)
+                if !opts.kernel_args.is_empty() {
+                    bail!("kernel arguments are not supported when running Linux on QEMU");
+                }
+                spawn_linux_image(base_args, disk, &Transport::Mmio, opts.capture_guest_output)
             }
-            GuestImage::LinuxElf(kernel) => {
-                if !matches!(
-                    self.profile,
-                    QemuProfile::AlmaLinux | QemuProfile::MinimalLinux
-                ) {
+            GuestImage::KernelAndInitrd { kernel, initramfs } => {
+                if !matches!(self.profile, QemuProfile::KernelAndInitrd) {
                     bail!("this QEMU platform does not support linux-elf boot");
                 }
-                spawn_linux_elf(base_args, kernel, opts.capture_guest_output)
+                args_append_args(
+                    &mut base_args,
+                    "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1",
+                );
+
+                spawn_linux_elf(
+                    base_args,
+                    kernel,
+                    initramfs.as_deref(),
+                    opts.capture_guest_output,
+                )
             }
         };
 
@@ -221,23 +230,34 @@ fn spawn_hermit_image(
 fn spawn_linux_image(
     mut args: Vec<String>,
     disk: &Path,
+    transport: &Transport,
     capture_guest_output: bool,
 ) -> Result<VmProcess> {
     args.push("-drive".into());
     args.push(format!(
-        "if=virtio,format=qcow2,file={}",
+        "if=none,format=qcow2,file={},id=disk0",
         path_display(disk)
     ));
+    args.push("-device".into());
+    match transport {
+        Transport::Pci => args.push("virtio-blk-pci,drive=disk0,disable-legacy=on".into()),
+        Transport::Mmio => args.push("virtio-blk-device,drive=disk0".into()),
+    }
     spawn_qemu(&args, capture_guest_output)
 }
 
 fn spawn_linux_elf(
     mut args: Vec<String>,
     kernel: &Path,
+    initramfs: Option<&Path>,
     capture_guest_output: bool,
 ) -> Result<VmProcess> {
     args.push("-kernel".into());
     args.push(path_display(kernel));
+    if let Some(initramfs) = initramfs {
+        args.push("-initrd".into());
+        args.push(path_display(initramfs));
+    }
     spawn_qemu(&args, capture_guest_output)
 }
 

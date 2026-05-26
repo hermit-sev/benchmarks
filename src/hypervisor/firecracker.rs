@@ -18,8 +18,9 @@ pub struct FirecrackerBackend {
 
 impl FirecrackerBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
-        let kernel = match &opts.guest {
-            GuestImage::HermitImage(path) | GuestImage::LinuxElf(path) => path.clone(),
+        let (kernel, initramfs) = match &opts.guest {
+            GuestImage::HermitImage(path) => (path.clone(), None),
+            GuestImage::KernelAndInitrd { kernel, initramfs } => (kernel.clone(), initramfs.clone()),
             GuestImage::LinuxImage(_) => bail!("firecracker does not support Linux disk images"),
         };
 
@@ -108,7 +109,7 @@ impl FirecrackerBackend {
 impl HypervisorBackend for FirecrackerBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
         match &opts.guest {
-            GuestImage::HermitImage(_) | GuestImage::LinuxElf(_) => {
+            GuestImage::HermitImage(_) | GuestImage::KernelAndInitrd { .. } => {
                 self.spawn_firecracker(opts.capture_guest_output)
             }
             GuestImage::LinuxImage(_) => bail!("firecracker does not support Linux disk images"),

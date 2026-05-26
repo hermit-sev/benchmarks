@@ -20,7 +20,8 @@ pub enum Platform {
     UhyveHermit,
     UhyveSnapshotHermit,
     QemuHermit,
-    QemuAlmaLinux,
+    QemuDiskLinux,
+    QemuMicrovmDiskLinux,
     QemuMinimalLinux,
     QemuMicrovmHermit,
     QemuMicrovmMinimalLinux,
@@ -35,7 +36,8 @@ impl Platform {
             "uhyve-hermit" => Ok(Self::UhyveHermit),
             "uhyve-snapshot-hermit" => Ok(Self::UhyveSnapshotHermit),
             "qemu-hermit" => Ok(Self::QemuHermit),
-            "qemu-alma-linux" => Ok(Self::QemuAlmaLinux),
+            "qemu-disk-linux" => Ok(Self::QemuDiskLinux),
+            "qemu-microvm-disk-linux" => Ok(Self::QemuMicrovmDiskLinux),
             "qemu-minimal-linux" => Ok(Self::QemuMinimalLinux),
             "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
@@ -51,7 +53,8 @@ impl Platform {
             Self::UhyveHermit => "uhyve-hermit",
             Self::UhyveSnapshotHermit => "uhyve-snapshot-hermit",
             Self::QemuHermit => "qemu-hermit",
-            Self::QemuAlmaLinux => "qemu-alma-linux",
+            Self::QemuDiskLinux => "qemu-disk-linux",
+            Self::QemuMicrovmDiskLinux => "qemu-microvm-disk-linux",
             Self::QemuMinimalLinux => "qemu-minimal-linux",
             Self::QemuMicrovmHermit => "qemu-microvm-hermit",
             Self::QemuMicrovmMinimalLinux => "qemu-microvm-minimal-linux",
@@ -66,7 +69,10 @@ impl Platform {
 pub enum GuestImage {
     HermitImage(PathBuf),
     LinuxImage(PathBuf),
-    LinuxElf(PathBuf),
+    KernelAndInitrd {
+        kernel: PathBuf,
+        initramfs: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -158,11 +164,12 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
         Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
         Platform::QemuHermit => Box::new(QemuBackend::new(QemuProfile::Hermit)?),
-        Platform::QemuAlmaLinux => Box::new(QemuBackend::new(QemuProfile::AlmaLinux)?),
-        Platform::QemuMinimalLinux => Box::new(QemuBackend::new(QemuProfile::MinimalLinux)?),
+        Platform::QemuDiskLinux => Box::new(QemuBackend::new(QemuProfile::DiskLinux)?),
+        Platform::QemuMicrovmDiskLinux => Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?),
+        Platform::QemuMinimalLinux => Box::new(QemuBackend::new(QemuProfile::KernelAndInitrd)?),
         Platform::QemuMicrovmHermit => Box::new(QemuMicrovmBackend::new(QemuProfile::Hermit)?),
         Platform::QemuMicrovmMinimalLinux => {
-            Box::new(QemuMicrovmBackend::new(QemuProfile::MinimalLinux)?)
+            Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?)
         }
         Platform::Firecracker => Box::new(firecracker::FirecrackerBackend::new(opts)?),
         Platform::CloudHypervisor => Box::new(cloud_hypervisor::CloudHypervisorBackend),
