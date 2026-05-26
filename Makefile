@@ -14,6 +14,7 @@ NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
 HELLO_LINUX_ELF := images/hello-world/target/release/hello-world
+NW_BENCH_LINUX_ELF := images/network-bench/target/release/network-bench
 ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
 # The images are phony, despite being actual files, as rebuilding them using cargo has basically zero cost but ensures them being up to date.
@@ -129,6 +130,25 @@ images/network-bench-hermit-snapshot:
 	@echo "Building images/network-bench-hermit-snapshot"
 	cd images/network-bench && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features uhyve,snapshot --target x86_64-unknown-hermit
 	cp images/network-bench/target/x86_64-unknown-hermit/release/network-bench $@
+
+$(NW_BENCH_LINUX_ELF):
+	@echo "Building $@"
+	cd images/network-bench && cargo build --release
+
+images/network-bench-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(NW_BENCH_LINUX_ELF) images/network-bench/benchmark.service
+	@echo "Building $@"
+	cp $(ALMA_BASE_IMAGE) $@
+	scripts/virt-customize.sh $@ $(NW_BENCH_LINUX_ELF) images/network-bench/benchmark.service
+
+images/network-bench-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(NW_BENCH_LINUX_ELF) images/network-bench/benchmark-firecracker.service
+	@echo "Building $@"
+	cp $(ALMA_BASE_IMAGE) $@
+	scripts/virt-customize.sh $@ $(NW_BENCH_LINUX_ELF) images/network-bench/benchmark-firecracker.service
+
+images/network-bench-linux-alma-firecracker.raw: images/network-bench-linux-alma-firecracker.qcow2
+	@echo "Converting $< -> $@"
+	qemu-img convert -O raw $< $@
+
 
 images/python-hermit:
 	@echo "Build images/python-hermit from your Hermit python guest repo."
@@ -352,6 +372,27 @@ bench-network-send-cloud-hypervisor-hermit: cloud-hypervisor-static images/netwo
 	  --out-dir $(OUT_DIR)
 
 bench-network-cloud-hypervisor-hermit: bench-network-receive-cloud-hypervisor-hermit bench-network-send-cloud-hypervisor-hermit
+
+
+bench-network-send-qemu-linux-alma: images/network-bench-linux-alma.qcow2 images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/initramfs.img
+	cargo run --release -- run \
+	  --platform qemu-disk-linux \
+	  --benchmark network-throughput-send \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --disk images/network-bench-linux-alma.qcow2 \
+	  --kernel images/hello-linux-alma-extracted/vmlinuz \
+	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
+	  --out-dir $(OUT_DIR)
+
+bench-network-receive-qemu-linux-alma: images/network-bench-linux-alma.qcow2 images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/initramfs.img
+	cargo run --release -- run \
+	  --platform qemu-disk-linux \
+	  --benchmark network-throughput-receive \
+	  --iterations $(NETWORK_ITERATIONS) \
+	  --disk images/network-bench-linux-alma.qcow2 \
+	  --kernel images/hello-linux-alma-extracted/vmlinuz \
+	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
+	  --out-dir $(OUT_DIR)
 
 bench-network-hermit: bench-network-uhyve-hermit bench-network-uhyve-snapshot-hermit bench-network-qemu-hermit bench-network-qemu-microvm-hermit bench-network-firecracker-hermit bench-network-cloud-hypervisor-hermit
 

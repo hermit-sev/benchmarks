@@ -163,6 +163,23 @@ pub trait HypervisorBackend: Debug {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess>;
 }
 
+/// Translate `kernel_args` entries into `systemd.setenv=ARG<N>=<value>` kernel
+/// cmdline tokens for Linux guests where the harness can't deliver argv
+/// directly. The `--` Hermit separator is dropped and whitespace is rejected.
+pub(crate) fn setenv_tokens(kernel_args: &[String]) -> Result<Vec<String>> {
+    kernel_args
+        .iter()
+        .filter(|arg| arg.as_str() != "--")
+        .enumerate()
+        .map(|(i, arg)| {
+            if arg.chars().any(char::is_whitespace) {
+                bail!("kernel_args: whitespace not allowed in {arg:?}");
+            }
+            Ok(format!("systemd.setenv=ARG{}={arg}", i + 1))
+        })
+        .collect()
+}
+
 pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn HypervisorBackend>> {
     Ok(match platform {
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),

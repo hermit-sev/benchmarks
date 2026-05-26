@@ -5,7 +5,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug, Clone, Copy)]
 pub enum QemuProfile {
@@ -49,14 +49,54 @@ impl HypervisorBackend for QemuBackend {
                 })?;
                 spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output)
             }
-            GuestImage::LinuxImage { disk, .. } => {
+            GuestImage::LinuxImage {
+                disk,
+                kernel,
+                initramfs,
+            } => {
                 if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                if !opts.kernel_args.is_empty() {
-                    bail!("kernel arguments are not supported when running Linux on QEMU");
+                match kernel {
+                    None => {
+                        if !opts.kernel_args.is_empty() {
+                            bail!(
+                                "kernel arguments require --kernel for QEMU Linux disk boot \
+                                 (GRUB-boot from qcow2 is opaque to the harness)"
+                            );
+                        }
+                        spawn_linux_image(
+                            base_args,
+                            disk,
+                            &Transport::Pci,
+                            opts.capture_guest_output,
+                        )
+                    }
+                    Some(kernel) => {
+                        // vda4 matches the AlmaLinux 10 GenericCloud layout.
+                        let mut cmdline = String::from(
+                            "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay",
+                        );
+                        for token in setenv_tokens(&opts.kernel_args)? {
+                            cmdline.push(' ');
+                            cmdline.push_str(&token);
+                        }
+                        // Force NIC naming to `eth0` so the systemd service's
+                        // hardcoded `ip link set eth0 …` matches the real device.
+                        if opts.ip_addr.is_some() {
+                            cmdline.push_str(" net.ifnames=0");
+                        }
+                        args_append_args(&mut base_args, &cmdline);
+                        spawn_linux_image_direct(
+                            base_args,
+                            disk,
+                            kernel,
+                            initramfs.as_deref(),
+                            &Transport::Pci,
+                            opts.capture_guest_output,
+                        )
+                    }
                 }
-                spawn_linux_image(base_args, disk, &Transport::Pci, opts.capture_guest_output)
             }
             GuestImage::KernelAndInitrd { kernel, initramfs } => {
                 if !matches!(self.profile, QemuProfile::KernelAndInitrd) {
@@ -236,6 +276,37 @@ fn spawn_linux_image(
     args.push("-drive".into());
     args.push(format!(
         "if=none,format=qcow2,file={},id=disk0",
+        path_display(disk)
+    ));
+    args.push("-device".into());
+    match transport {
+        Transport::Pci => args.push("virtio-blk-pci,drive=disk0,disable-legacy=on".into()),
+        Transport::Mmio => args.push("virtio-blk-device,drive=disk0".into()),
+    }
+    spawn_qemu(&args, capture_guest_output)
+}
+
+/// Direct kernel/initrd boot from a Linux disk image. The drive is attached
+/// `readonly=on` so guest writes (e.g. systemd state) don't bump the qcow2's
+/// mtime and trigger spurious rebuilds; pair with `systemd.volatile=overlay`
+/// in the cmdline so the guest still has a writable view.
+fn spawn_linux_image_direct(
+    mut args: Vec<String>,
+    disk: &Path,
+    kernel: &Path,
+    initramfs: Option<&Path>,
+    transport: &Transport,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
+    args.push("-kernel".into());
+    args.push(path_display(kernel));
+    if let Some(initramfs) = initramfs {
+        args.push("-initrd".into());
+        args.push(path_display(initramfs));
+    }
+    args.push("-drive".into());
+    args.push(format!(
+        "if=none,format=qcow2,readonly=on,file={},id=disk0",
         path_display(disk)
     ));
     args.push("-device".into());

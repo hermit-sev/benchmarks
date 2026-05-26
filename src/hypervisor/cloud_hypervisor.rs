@@ -4,7 +4,7 @@ use std::{path::Path, process::Stdio};
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
 pub struct CloudHypervisorBackend;
@@ -31,11 +31,16 @@ impl HypervisorBackend for CloudHypervisorBackend {
                 // boot: /etc becomes an overlayfs and /var a tmpfs.
                 const DEFAULT_CMDLINE: &str =
                     "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay";
-                let cmdline = if opts.kernel_args.is_empty() {
-                    DEFAULT_CMDLINE.to_string()
-                } else {
-                    format!("{} {}", DEFAULT_CMDLINE, opts.kernel_args.join(" "))
-                };
+                let mut cmdline = DEFAULT_CMDLINE.to_string();
+                for token in setenv_tokens(&opts.kernel_args)? {
+                    cmdline.push(' ');
+                    cmdline.push_str(&token);
+                }
+                // Force NIC naming to `eth0` so the systemd service's
+                // hardcoded `ip link set eth0 …` matches the real device.
+                if opts.ip_addr.is_some() {
+                    cmdline.push_str(" net.ifnames=0");
+                }
                 spawn_linux_disk(
                     args,
                     kernel,

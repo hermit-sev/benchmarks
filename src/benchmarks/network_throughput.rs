@@ -1,6 +1,7 @@
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use regex::Regex;
@@ -159,8 +160,7 @@ fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpt
 }
 
 fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
-    let mut stream =
-        TcpStream::connect(peer_addr).with_context(|| format!("connect to {peer_addr}"))?;
+    let mut stream = connect_retry_timeout(peer_addr, Duration::from_secs(1), 20)?;
     let buf = vec![0u8; 64 * 1024];
     let mut sent: u64 = 0;
 
@@ -176,6 +176,35 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
     stream
         .shutdown(Shutdown::Write)
         .context("half-close send stream")
+}
+
+/// Try connecting to `peer_addr` up to `attempts` times, with `attempt_timeout`
+/// as the per-attempt connect cap.
+fn connect_retry_timeout(
+    peer_addr: &str,
+    attempt_timeout: Duration,
+    attempts: u32,
+) -> Result<TcpStream> {
+    let addr: SocketAddr = peer_addr
+        .parse()
+        .with_context(|| format!("parse {peer_addr} as SocketAddr"))?;
+    let mut last_err = None;
+    for i in 0..attempts {
+        let start = Instant::now();
+        match TcpStream::connect_timeout(&addr, attempt_timeout) {
+            Ok(s) => return Ok(s),
+            Err(e) => last_err = Some(e),
+        }
+        let is_last = i + 1 == attempts;
+        if !is_last {
+            if let Some(remaining) = attempt_timeout.checked_sub(start.elapsed()) {
+                thread::sleep(remaining);
+            }
+        }
+    }
+    Err(last_err.expect("attempts > 0")).with_context(|| {
+        format!("connect to {peer_addr} after {attempts} attempts of {attempt_timeout:?}")
+    })
 }
 
 fn host_receive(bind_addr: &str) -> Result<()> {
@@ -198,7 +227,7 @@ fn host_receive(bind_addr: &str) -> Result<()> {
 
 fn parse_guest_throughput(output: &str, label: &str) -> Result<f64> {
     let re = Regex::new(&format!(
-        r"(?m)^Throughput \({label}\):\s*([0-9]+(?:\.[0-9]+)?)\s+Mbit/s"
+        r"Throughput \({label}\):\s*([0-9]+(?:\.[0-9]+)?)\s+Mbit/s"
     ))
     .context("compile throughput regex")?;
     let caps = re

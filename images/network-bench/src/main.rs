@@ -43,7 +43,7 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
 }
 
 fn receive_bench() -> Result<(), Error> {
-	let listener = TcpListener::bind("127.0.0.1:9975").unwrap();
+	let listener = TcpListener::bind("0.0.0.0:9975").unwrap();
 	println!("Waiting for connection...");
 
 	let (mut stream, peer) = listener.accept()?;

@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
 
 #[derive(Debug)]
 pub struct FirecrackerBackend {
@@ -18,11 +18,19 @@ pub struct FirecrackerBackend {
 
 impl FirecrackerBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
-        let (kernel, initrd, drives, extra_boot_args) = match &opts.guest {
-            GuestImage::HermitImage(path) => (path.clone(), None, None, None),
-            GuestImage::KernelAndInitrd { kernel, initramfs } => {
-                (kernel.clone(), initramfs.clone(), None, None)
-            }
+        let (kernel, initrd, drives, boot_args) = match &opts.guest {
+            GuestImage::HermitImage(path) => (
+                path.clone(),
+                None,
+                None,
+                opts.kernel_args.join(" "),
+            ),
+            GuestImage::KernelAndInitrd { kernel, initramfs } => (
+                kernel.clone(),
+                initramfs.clone(),
+                None,
+                opts.kernel_args.join(" "),
+            ),
             GuestImage::LinuxImage {
                 disk,
                 kernel,
@@ -47,10 +55,19 @@ impl FirecrackerBackend {
                 }];
                 // The root partition is image-specific; vda4 matches the AlmaLinux 10
                 // GenericCloud layout (vda1=BIOS boot, vda2=EFI, vda3=/boot, vda4=/).
-                let boot_args =
+                let mut boot_args =
                     "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay"
                         .to_string();
-                (kernel, initramfs.clone(), Some(drives), Some(boot_args))
+                for token in setenv_tokens(&opts.kernel_args)? {
+                    boot_args.push(' ');
+                    boot_args.push_str(&token);
+                }
+                // Force NIC naming to `eth0` so the systemd service's
+                // hardcoded `ip link set eth0 …` matches the real device.
+                if opts.ip_addr.is_some() {
+                    boot_args.push_str(" net.ifnames=0");
+                }
+                (kernel, initramfs.clone(), Some(drives), boot_args)
             }
         };
 
@@ -76,13 +93,6 @@ impl FirecrackerBackend {
             }
         } else {
             None
-        };
-
-        let boot_args = match (extra_boot_args, opts.kernel_args.is_empty()) {
-            (None, true) => String::new(),
-            (Some(extra), true) => extra,
-            (None, false) => opts.kernel_args.join(" "),
-            (Some(extra), false) => format!("{} {}", extra, opts.kernel_args.join(" ")),
         };
 
         let config = VmConfig {
