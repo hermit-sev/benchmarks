@@ -14,7 +14,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
         let args = base_args(opts);
         match &opts.guest {
             GuestImage::HermitImage(app) => spawn_pvh(args, app, opts.capture_guest_output),
-            GuestImage::LinuxImage(_) | GuestImage::KernelAndInitrd { .. } => {
+            GuestImage::LinuxImage { .. } | GuestImage::KernelAndInitrd { .. } => {
                 bail!("cloud-hypervisor backend is not yet implemented")
             }
         }

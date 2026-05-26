@@ -65,8 +65,12 @@ impl RunArgs {
     pub(crate) fn spawn_opts(&self) -> Result<SpawnOpts> {
         let guest = if let Some(path) = &self.hermit_image {
             GuestImage::HermitImage(path.clone())
-        } else if let Some(path) = &self.disk {
-            GuestImage::LinuxImage(path.clone())
+        } else if let Some(disk) = &self.disk {
+            GuestImage::LinuxImage {
+                disk: disk.clone(),
+                kernel: self.kernel.clone(),
+                initramfs: self.initramfs.clone(),
+            }
         } else if let Some(kernel) = &self.kernel {
             GuestImage::KernelAndInitrd {
                 kernel: kernel.clone(),

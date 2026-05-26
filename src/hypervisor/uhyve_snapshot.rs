@@ -92,7 +92,7 @@ impl UhyveSnapshotBackend {
                 let snapshot = capture_shared_snapshot(app.to_path_buf(), opts)?;
                 Ok(Self { snapshot })
             }
-            GuestImage::LinuxImage(_) => bail!("uhyve does not support Linux disk images"),
+            GuestImage::LinuxImage { .. } => bail!("uhyve does not support Linux disk images"),
             GuestImage::KernelAndInitrd { .. } => bail!("uhyve does not support linux-elf boot"),
         }
     }

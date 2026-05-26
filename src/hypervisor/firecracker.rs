@@ -18,10 +18,38 @@ pub struct FirecrackerBackend {
 
 impl FirecrackerBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
-        let (kernel, initramfs) = match &opts.guest {
-            GuestImage::HermitImage(path) => (path.clone(), None),
-            GuestImage::KernelAndInitrd { kernel, initramfs } => (kernel.clone(), initramfs.clone()),
-            GuestImage::LinuxImage(_) => bail!("firecracker does not support Linux disk images"),
+        let (kernel, initrd, drives, extra_boot_args) = match &opts.guest {
+            GuestImage::HermitImage(path) => (path.clone(), None, None, None),
+            GuestImage::KernelAndInitrd { kernel, initramfs } => {
+                (kernel.clone(), initramfs.clone(), None, None)
+            }
+            GuestImage::LinuxImage {
+                disk,
+                kernel,
+                initramfs,
+            } => {
+                let kernel = kernel
+                    .clone()
+                    .context("--kernel is required for firecracker Linux disk boot")?;
+                if disk.extension().and_then(|e| e.to_str()) == Some("qcow2") {
+                    bail!(
+                        "firecracker does not support qcow2 disks; convert {} to raw first",
+                        disk.display()
+                    );
+                }
+                let drives = vec![Drive {
+                    drive_id: "rootfs".to_string(),
+                    path_on_host: disk.to_string_lossy().into_owned(),
+                    // When `is_root_device` is true, firecracker appends `root=/dev/vda` (or `root=PARTUUID=...`) to the kernel cmdline,
+                    // which would override the partition-specific `root=` we set below
+                    is_root_device: false,
+                    is_read_only: false,
+                }];
+                // The root partition is image-specific; vda4 matches the AlmaLinux 10
+                // GenericCloud layout (vda1=BIOS boot, vda2=EFI, vda3=/boot, vda4=/).
+                let boot_args = "console=ttyS0 reboot=k panic=1 root=/dev/vda4 rw".to_string();
+                (kernel, initramfs.clone(), Some(drives), Some(boot_args))
+            }
         };
 
         let hypervisor_bin = opts
@@ -48,12 +76,20 @@ impl FirecrackerBackend {
             None
         };
 
+        let boot_args = match (extra_boot_args, opts.kernel_args.is_empty()) {
+            (None, true) => String::new(),
+            (Some(extra), true) => extra,
+            (None, false) => opts.kernel_args.join(" "),
+            (Some(extra), false) => format!("{} {}", extra, opts.kernel_args.join(" ")),
+        };
+
         let config = VmConfig {
             boot_source: BootSource {
                 kernel_image_path: kernel.to_string_lossy().into_owned(),
-                boot_args: opts.kernel_args.join(" "),
+                initrd_path: initrd.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                boot_args,
             },
-            drives: Vec::new(),
+            drives: drives.unwrap_or_default(),
             machine_config: MachineConfiguration {
                 vcpu_count: opts.nr_cpus,
                 mem_size_mib: opts.memory_mb,
@@ -71,8 +107,10 @@ impl FirecrackerBackend {
             work_dir,
         })
     }
+}
 
-    fn spawn_firecracker(&self, capture_guest_output: bool) -> Result<VmProcess> {
+impl HypervisorBackend for FirecrackerBackend {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
         let (_log_file, log_path) = tempfile::Builder::new()
             .prefix("firecracker-")
             .suffix(".log")
@@ -88,7 +126,7 @@ impl FirecrackerBackend {
             .arg("--log-path")
             .arg(&log_path)
             .arg("--enable-pci");
-        if capture_guest_output {
+        if opts.capture_guest_output {
             cmd.stdout(Stdio::piped());
         } else {
             cmd.stdout(Stdio::null());
@@ -106,22 +144,11 @@ impl FirecrackerBackend {
     }
 }
 
-impl HypervisorBackend for FirecrackerBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        match &opts.guest {
-            GuestImage::HermitImage(_) | GuestImage::KernelAndInitrd { .. } => {
-                self.spawn_firecracker(opts.capture_guest_output)
-            }
-            GuestImage::LinuxImage(_) => bail!("firecracker does not support Linux disk images"),
-        }
-    }
-}
-
 #[derive(Serialize, Debug)]
 struct VmConfig {
     #[serde(rename = "boot-source")]
     boot_source: BootSource,
-    drives: Vec<serde_json::Value>,
+    drives: Vec<Drive>,
     #[serde(rename = "machine-config")]
     machine_config: MachineConfiguration,
     #[serde(rename = "network-interfaces", skip_serializing_if = "Option::is_none")]
@@ -131,7 +158,17 @@ struct VmConfig {
 #[derive(Serialize, Debug)]
 struct BootSource {
     kernel_image_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initrd_path: Option<String>,
     boot_args: String,
+}
+
+#[derive(Serialize, Debug)]
+struct Drive {
+    drive_id: String,
+    path_on_host: String,
+    is_root_device: bool,
+    is_read_only: bool,
 }
 
 #[derive(Serialize, Debug)]

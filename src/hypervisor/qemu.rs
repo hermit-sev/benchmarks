@@ -49,7 +49,7 @@ impl HypervisorBackend for QemuBackend {
                 })?;
                 spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output)
             }
-            GuestImage::LinuxImage(disk) => {
+            GuestImage::LinuxImage { disk, .. } => {
                 if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
@@ -124,7 +124,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 spawn_hermit_image(base_args, app, None, opts.capture_guest_output)
             }
 
-            GuestImage::LinuxImage(disk) => {
+            GuestImage::LinuxImage { disk, .. } => {
                 if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }

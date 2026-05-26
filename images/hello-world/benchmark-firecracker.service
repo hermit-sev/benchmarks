@@ -1,0 +1,19 @@
+[Unit]
+Description=Execute benchmark
+# We don't need network, so basic.target is a sensible point to start the hello world.
+After=basic.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/local/bin/benchmark
+# Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
+# instead of exiting. A guest-initiated reboot is apparently the only clean way
+# of exiting the VM
+ExecStopPost=/usr/bin/systemctl --no-block reboot
+
+[Install]
+WantedBy=multi-user.target

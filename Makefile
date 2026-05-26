@@ -82,6 +82,29 @@ images/hello-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hell
 	cp $(ALMA_BASE_IMAGE) $@
 	scripts/virt-customize.sh $@ $(HELLO_LINUX_ELF) images/hello-world/benchmark.service
 
+images/hello-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello-world/benchmark-firecracker.service
+	@echo "Building $@"
+	cp $(ALMA_BASE_IMAGE) $@
+	scripts/virt-customize.sh $@ $(HELLO_LINUX_ELF) images/hello-world/benchmark-firecracker.service
+
+# Firecracker cannot read qcow2; produce raw copies for the firecracker variant.
+images/hello-linux-alma-firecracker.raw: images/hello-linux-alma-firecracker.qcow2
+	@echo "Converting $< -> $@"
+	qemu-img convert -O raw $< $@
+
+# Extract the in-guest kernel and initramfs from the qcow2 via libguestfs.
+images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/initramfs.img &: images/hello-linux-alma-firecracker.qcow2
+	@echo "Extracting kernel and initramfs from $<"
+	@mkdir -p images/hello-linux-alma-extracted
+	virt-get-kernel -a $< -o images/hello-linux-alma-extracted
+	mv images/hello-linux-alma-extracted/vmlinuz-* images/hello-linux-alma-extracted/vmlinuz
+	mv images/hello-linux-alma-extracted/initramfs-*.img images/hello-linux-alma-extracted/initramfs.img
+
+# Firecracker's ELF loader cannot read bzImage; decompress vmlinuz -> uncompressed vmlinux ELF.
+images/hello-linux-alma-extracted/vmlinux: images/hello-linux-alma-extracted/vmlinuz scripts/extract-vmlinux
+	@echo "Extracting uncompressed vmlinux from $<"
+	scripts/extract-vmlinux $< > $@
+
 images/network-bench-hermit:
 	@echo "Building images/network-bench-hermit"
 	cd images/network-bench && cargo build --release --features uhyve --target x86_64-unknown-hermit
@@ -187,6 +210,17 @@ bench-hello-qemu-linux-alma: images/hello-linux-alma.qcow2
 	  --benchmark hello-world-roundtrip \
 	  --iterations $(HELLO_ITERATIONS) \
 	  --disk images/hello-linux-alma.qcow2 \
+	  --out-dir $(OUT_DIR)
+
+bench-hello-firecracker-linux-alma: $(FIRECRACKER_BIN) images/hello-linux-alma-firecracker.raw images/hello-linux-alma-extracted/vmlinux images/hello-linux-alma-extracted/initramfs.img
+	cargo run --release -- run \
+	  --platform firecracker \
+	  --benchmark hello-world-roundtrip \
+	  --iterations $(HELLO_ITERATIONS) \
+	  --disk images/hello-linux-alma-firecracker.raw \
+	  --kernel images/hello-linux-alma-extracted/vmlinux \
+	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-dir $(OUT_DIR)
 	
 # bench-hello-world: bench-hello-hermit bench-hello-qemu-alma

@@ -68,7 +68,11 @@ impl Platform {
 #[derive(Debug, Clone)]
 pub enum GuestImage {
     HermitImage(PathBuf),
-    LinuxImage(PathBuf),
+    LinuxImage {
+        disk: PathBuf,
+        kernel: Option<PathBuf>,
+        initramfs: Option<PathBuf>,
+    },
     KernelAndInitrd {
         kernel: PathBuf,
         initramfs: Option<PathBuf>,
