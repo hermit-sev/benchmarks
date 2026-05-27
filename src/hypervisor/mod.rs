@@ -186,7 +186,9 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
         Platform::QemuHermit => Box::new(QemuBackend::new(QemuProfile::Hermit)?),
         Platform::QemuDiskLinux => Box::new(QemuBackend::new(QemuProfile::DiskLinux)?),
-        Platform::QemuMicrovmDiskLinux => Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?),
+        Platform::QemuMicrovmDiskLinux => {
+            Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?)
+        }
         Platform::QemuMinimalLinux => Box::new(QemuBackend::new(QemuProfile::KernelAndInitrd)?),
         Platform::QemuMicrovmHermit => Box::new(QemuMicrovmBackend::new(QemuProfile::Hermit)?),
         Platform::QemuMicrovmMinimalLinux => {

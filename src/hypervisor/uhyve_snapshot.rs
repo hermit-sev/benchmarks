@@ -52,7 +52,7 @@ fn restore_options_from_spawn_opts(opts: &SpawnOpts) -> RestoreOptions {
         new_hermit_ip: opts
             .ip_addr
             .as_ref()
-            .map(|ip| CString::from_str(&ip).unwrap()),
+            .map(|ip| CString::from_str(ip).unwrap()),
         new_args: Some(CString::from_str(&opts.kernel_args.join(" ")).unwrap()),
     }
 }

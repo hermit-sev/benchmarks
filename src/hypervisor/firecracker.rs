@@ -19,12 +19,7 @@ pub struct FirecrackerBackend {
 impl FirecrackerBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
         let (kernel, initrd, drives, boot_args) = match &opts.guest {
-            GuestImage::HermitImage(path) => (
-                path.clone(),
-                None,
-                None,
-                opts.kernel_args.join(" "),
-            ),
+            GuestImage::HermitImage(path) => (path.clone(), None, None, opts.kernel_args.join(" ")),
             GuestImage::KernelAndInitrd { kernel, initramfs } => (
                 kernel.clone(),
                 initramfs.clone(),

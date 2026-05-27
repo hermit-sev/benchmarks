@@ -7,8 +7,8 @@ mod result;
 use anyhow::Context;
 use clap::Parser;
 
-use cli::{Cli, Command};
 use cli::BenchArgs;
+use cli::{Cli, Command};
 use result::BenchmarkResult;
 
 fn main() -> anyhow::Result<()> {

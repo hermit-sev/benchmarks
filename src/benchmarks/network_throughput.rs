@@ -35,7 +35,7 @@ impl Benchmark for NetworkThroughputReceive {
         let platform = args.platform()?;
         let mut opts = network_spawn_opts(
             args,
-            vec!["--", "testname=receive_bench", "test_argument="]
+            ["--", "testname=receive_bench", "test_argument="]
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
@@ -81,7 +81,7 @@ impl Benchmark for NetworkThroughputSend {
         let test_argument = format!("{HERMIT_GATEWAY}:{BENCH_PORT}/{TOTAL_BYTES}");
         let mut opts = network_spawn_opts(
             args,
-            vec![
+            [
                 "--",
                 "testname=send_bench",
                 &format!("test_argument={test_argument}"),

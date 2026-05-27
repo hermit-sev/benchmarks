@@ -153,7 +153,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 } else {
                     args_append_args(
                         &mut base_args,
-                        format!("{}", opts.kernel_args.join(" ")).as_str(),
+                        opts.kernel_args.join(" ").to_string().as_str(),
                     );
                 }
                 if opts.loader.is_some() {
