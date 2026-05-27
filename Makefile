@@ -10,6 +10,10 @@ PYTHON_ITERATIONS ?= 10
 NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
+RUST_STD_HERMIT_VERSION ?= 1.92.0
+RUST_STD_HERMIT_URL := https://github.com/hermit-os/rust-std-hermit/releases/download/$(RUST_STD_HERMIT_VERSION)/rust-std-$(RUST_STD_HERMIT_VERSION)-x86_64-unknown-hermit.tar.gz
+RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
+
 # Kernel is built with 3/4 of the cores to avoid system lockup.
 KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
 KERNEL_SRC := images/linux-kernel/linux-7.0.9
@@ -26,7 +30,7 @@ ALMA_VMLINUZ := images/linux-alma-extracted/vmlinuz
 ALMA_VMLINUX := images/linux-alma-extracted/vmlinux
 ALMA_INITRAMFS := images/linux-alma-extracted/initramfs.img
 
-.PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl \
+.PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl ensure-rust-std-hermit \
 	$(UHYVE_BIN) cloud-hypervisor-static
 
 all: bench-all
@@ -40,6 +44,15 @@ ensure-tap-devices:
 
 ensure-rust-musl:
 	rustup target add x86_64-unknown-linux-musl --toolchain 1.92.0
+
+ensure-rust-std-hermit: $(RUST_STD_HERMIT_STAMP)
+
+$(RUST_STD_HERMIT_STAMP):
+	@tmpdir=$$(mktemp -d) && trap 'rm -rf "$$tmpdir"' EXIT && \
+	  wget "$(RUST_STD_HERMIT_URL)" -O "$$tmpdir/rust-std-hermit.tar.gz" && \
+	  tar -xzf "$$tmpdir/rust-std-hermit.tar.gz" -C "$$tmpdir" && \
+	  cd "$$tmpdir"/*/ && ./install.sh
+	@touch "$@"
 
 images/linux-kernel/linux-7.0.9:
 	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
@@ -84,19 +97,19 @@ $(ALMA_BASE_IMAGE):
 
 # --- images ---
 
-images/hello-hermit:
+images/hello-hermit: ensure-rust-std-hermit
 	cd images/hello && cargo build --release --features uhyve --target x86_64-unknown-hermit
 	cp images/hello/target/x86_64-unknown-hermit/release/hello-world $@
 
-images/hello-hermit-snapshot:
+images/hello-hermit-snapshot: ensure-rust-std-hermit
 	cd images/hello && cargo build --release --features snapshot --target x86_64-unknown-hermit
 	cp images/hello/target/x86_64-unknown-hermit/release/hello-world $@
 
-images/hello-hermit-pvh:
+images/hello-hermit-pvh: ensure-rust-std-hermit
 	cd images/hello-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
-images/hello-hermit-pvh-cloud-hypervisor:
+images/hello-hermit-pvh-cloud-hypervisor: ensure-rust-std-hermit
 	cd images/hello-pvh && cargo rustc --release --features cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/hello-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
 
@@ -141,19 +154,19 @@ images/hello-linux-minimal-initrd-cloud-hypervisor.img: $(HELLO_LINUX_INITRD_CH_
 	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
 	  rm -rf $$stage
 
-images/network-hermit:
+images/network-hermit: ensure-rust-std-hermit
 	cd images/network && cargo build --release --features uhyve --target x86_64-unknown-hermit
 	cp images/network/target/x86_64-unknown-hermit/release/network-bench $@
 
-images/network-hermit-pvh:
+images/network-hermit-pvh: ensure-rust-std-hermit
 	cd images/network-pvh && cargo rustc --release --features pci-network --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/network-pvh/target/x86_64-unknown-hermit/release/network-bench $@
 
-images/network-hermit-pvh-cloud-hypervisor:
+images/network-hermit-pvh-cloud-hypervisor: ensure-rust-std-hermit
 	cd images/network-pvh && cargo rustc --release --features pci-network,cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
 	cp images/network-pvh/target/x86_64-unknown-hermit/release/network-bench $@
 
-images/network-hermit-snapshot:
+images/network-hermit-snapshot: ensure-rust-std-hermit
 	cd images/network && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features uhyve,snapshot --target x86_64-unknown-hermit
 	cp images/network/target/x86_64-unknown-hermit/release/network-bench $@
 
