@@ -11,7 +11,7 @@ use crate::criterion_runner;
 use crate::hypervisor::{from_platform, HypervisorBackend, NetworkConfig, SpawnOpts};
 use crate::result::BenchmarkResult;
 
-use super::benchmark::Benchmark;
+use super::Benchmark;
 
 /// Host-side gateway on the TAP bridge (`bridge0`).
 const HERMIT_GATEWAY: &str = "10.0.5.2";

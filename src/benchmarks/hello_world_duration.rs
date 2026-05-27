@@ -6,7 +6,7 @@ use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
-use super::benchmark::Benchmark;
+use super::Benchmark;
 
 pub struct HelloWorldRoundtrip;
 
