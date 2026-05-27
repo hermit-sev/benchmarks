@@ -16,6 +16,7 @@ OUT_DIR ?= results
 # Kernel is built with 3/4 of the cores to avoid system lockup.
 KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
 KERNEL_SRC := images/linux-kernel/linux-7.0.9
+KERNEL_BUILD := $(abspath images/linux-kernel/build)
 KERNEL_BUILD_PVH := $(abspath images/linux-kernel/build-pvh)
 
 HELLO_LINUX_ELF := images/hello-world/target/release/hello-world
@@ -47,17 +48,14 @@ images/linux-kernel/linux-7.0.9:
 	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
 	tar xf linux-7.0.9.tar.xz
 
-images/linux-kernel/vmlinuz: $(KERNEL_SRC)
-	$(MAKE) -C $(KERNEL_SRC) kvm_guest.config
-	cd $(KERNEL_SRC) && ./scripts/config -e CONFIG_BLK_DEV_INITRD
-	$(MAKE) -C $(KERNEL_SRC) olddefconfig
-	$(MAKE) -C $(KERNEL_SRC) -j$(KERNEL_JOBS)
-	cp $(KERNEL_SRC)/arch/x86/boot/bzImage images/linux-kernel/vmlinuz
-
-# decompress vmlinuz -> uncompressed vmlinux ELF.
-images/linux-kernel/vmlinux: images/linux-kernel/vmlinuz scripts/extract-vmlinux
-	@echo "Extracting uncompressed vmlinux from $<"
-	scripts/extract-vmlinux $< > $@
+images/linux-kernel/vmlinuz images/linux-kernel/vmlinux &: $(KERNEL_SRC)
+	@mkdir -p $(KERNEL_BUILD)
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
+	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) -j$(KERNEL_JOBS)
+	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage images/linux-kernel/vmlinuz
+	cp $(KERNEL_BUILD)/vmlinux images/linux-kernel/vmlinux
 
 # out-of-tree vmlinux with PVH support
 images/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
