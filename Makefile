@@ -14,6 +14,7 @@ NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
 HELLO_LINUX_ELF := images/hello-world/target/release/hello-world
+HELLO_LINUX_INITRD_ELF := images/hello-world/target/x86_64-unknown-linux-musl/release/hello-world
 NW_BENCH_LINUX_ELF := images/network-bench/target/release/network-bench
 ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
@@ -31,6 +32,21 @@ check-deps:
 
 ensure-tap-devices:
 	@test -e /sys/class/net/tap10 || (echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && sudo scripts/create_tap.sh)
+
+ensure-rust-musl:
+	rustup target add x86_64-unknown-linux-musl --toolchain 1.92.0
+
+
+images/linux-kernel/linux-7.0.9:
+	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
+	tar xf linux-7.0.9.tar.xz
+
+images/linux-kernel/vmlinuz: images/linux-kernel/linux-7.0.9
+	cd $< && make kvm_guest.config && \
+	./scripts/config -e CONFIG_BLK_DEV_INITRD && \
+	make olddefconfig && \
+	make -j$(nproc) && \
+	cp arch/x86/boot/bzImage ../vmlinuz
 
 # --- hypervisors ---
 
@@ -78,6 +94,9 @@ images/hello-hermit-pvh-cloud-hypervisor:
 $(HELLO_LINUX_ELF):
 	cd images/hello-world && cargo build --release
 
+$(HELLO_LINUX_INITRD_ELF): ensure-rust-musl
+	cd images/hello-world && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
+
 images/hello-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello-world/benchmark.service
 	@echo "Building $@"
 	cp $(ALMA_BASE_IMAGE) $@
@@ -105,6 +124,12 @@ images/hello-linux-alma-extracted/vmlinuz images/hello-linux-alma-extracted/init
 images/hello-linux-alma-extracted/vmlinux: images/hello-linux-alma-extracted/vmlinuz scripts/extract-vmlinux
 	@echo "Extracting uncompressed vmlinux from $<"
 	scripts/extract-vmlinux $< > $@
+
+images/hello-linux-minimal-initrd.img: $(HELLO_LINUX_INITRD_ELF)
+	stage=$$(mktemp -d) && \
+	  cp $(HELLO_LINUX_INITRD_ELF) $$stage/init && \
+	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
+	  rm -rf $$stage
 
 images/network-bench-hermit:
 	@echo "Building images/network-bench-hermit"
@@ -231,6 +256,15 @@ bench-hello-qemu-linux-alma: images/hello-linux-alma.qcow2
 	  --iterations $(HELLO_ITERATIONS) \
 	  --disk images/hello-linux-alma.qcow2 \
 	  --out-dir $(OUT_DIR)
+
+bench-hello-qemu-linux-minimal: images/hello-linux-minimal-initrd.img images/linux-kernel/vmlinuz
+	cargo run --release -- run \
+	   --platform qemu-microvm-minimal-linux \
+	   --benchmark hello-world-roundtrip \
+	   --iterations $(HELLO_ITERATIONS) \
+	   --kernel images/linux-kernel/vmlinuz \
+	   --initramfs images/hello-linux-minimal-initrd.img \
+	   --out-dir $(OUT_DIR)
 
 bench-hello-firecracker-linux-alma: $(FIRECRACKER_BIN) images/hello-linux-alma-firecracker.raw images/hello-linux-alma-extracted/vmlinux images/hello-linux-alma-extracted/initramfs.img
 	cargo run --release -- run \

@@ -181,6 +181,10 @@ impl HypervisorBackend for QemuMicrovmBackend {
                     &mut base_args,
                     "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1",
                 );
+                // ACPI is disabled in microvm, so the guest exits by writing to
+                // this debug-exit ISA port instead of using ACPI power-off.
+                base_args.push("-device".into());
+                base_args.push("isa-debug-exit,iobase=0xf4,iosize=0x04".into());
 
                 spawn_linux_elf(
                     base_args,
