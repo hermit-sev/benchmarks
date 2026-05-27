@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn from_samples_computes_mean_and_stddev() {
         let r = BenchmarkResult::from_samples(
-            "hello_world_roundtrip",
+            "hello",
             "qemu-alma-linux",
             "seconds",
             3,

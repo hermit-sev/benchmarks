@@ -25,7 +25,7 @@ pub struct NetworkThroughputReceive;
 
 impl Benchmark for NetworkThroughputReceive {
     fn slug() -> &'static str {
-        "network_throughput_receive"
+        "network-receive"
     }
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {
@@ -67,7 +67,7 @@ pub struct NetworkThroughputSend;
 
 impl Benchmark for NetworkThroughputSend {
     fn slug() -> &'static str {
-        "network_throughput_send"
+        "network-send"
     }
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {

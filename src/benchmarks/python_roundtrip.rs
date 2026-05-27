@@ -10,7 +10,7 @@ pub struct PythonRoundtrip;
 
 impl Benchmark for PythonRoundtrip {
     fn slug() -> &'static str {
-        "python_roundtrip"
+        "python"
     }
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {

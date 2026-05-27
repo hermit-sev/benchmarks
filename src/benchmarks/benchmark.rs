@@ -51,11 +51,15 @@ pub(crate) fn criterion_name(
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum BenchmarkKind {
+    #[value(name = "hello")]
     HelloWorldRoundtrip,
+    #[value(name = "python")]
     PythonRoundtrip,
     Scaling,
     MemoryOverhead,
+    #[value(name = "network-receive")]
     NetworkThroughputReceive,
+    #[value(name = "network-send")]
     NetworkThroughputSend,
 }
 

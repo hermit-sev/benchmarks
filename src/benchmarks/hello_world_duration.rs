@@ -12,7 +12,7 @@ pub struct HelloWorldRoundtrip;
 
 impl Benchmark for HelloWorldRoundtrip {
     fn slug() -> &'static str {
-        "hello_world_roundtrip"
+        "hello"
     }
 
     fn run(args: &RunArgs) -> Result<BenchmarkResult> {

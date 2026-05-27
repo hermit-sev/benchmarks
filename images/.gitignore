@@ -3,7 +3,8 @@ hello-hermit*
 hello-linux*
 hermit-loader-x86_64
 hermit-loader-x86_64-fc
+linux-alma-extracted
 linux-kernel
-network-bench-hermit*
-network-bench-*linux*
+network-*linux*
+network-*hermit*
 target
