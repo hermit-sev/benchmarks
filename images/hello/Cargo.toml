@@ -7,6 +7,8 @@ default = []
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve"]
 libc-debug-exit-shutdown = ["dep:libc"]
+# Don't use in this project. It is for the pvh sibling only
+cloud-hypervisor = []
 
 [dependencies]
 libc = { version = "0.2", optional = true }

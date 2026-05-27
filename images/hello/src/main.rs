@@ -6,7 +6,7 @@ use x86_64::instructions::port::Port;
 
 #[cfg(feature = "snapshot")]
 unsafe extern "C" {
-    fn sys_snapshot() -> u32;
+    fn sys_snapshot(resume_params: *mut u8, len: u64) -> u64;
 }
 
 #[cfg(feature = "libc-debug-exit-shutdown")]
@@ -32,7 +32,7 @@ fn power_off() -> ! {
 fn main() {
     #[cfg(feature = "snapshot")]
     unsafe {
-        sys_snapshot();
+        sys_snapshot(core::ptr::null_mut(), 0);
     }
 
     println!("Hello world!");

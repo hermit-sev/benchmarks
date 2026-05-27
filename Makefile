@@ -175,6 +175,12 @@ images/network-hermit-snapshot: ensure-rust-std-hermit
 $(NETWORK_LINUX_ELF):
 	cd images/network && cargo build --release
 
+$(NETWORK_LINUX_INITRD_ELF): ensure-rust-musl
+	cd images/network && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
+
+$(NETWORK_LINUX_INITRD_CH_ELF): ensure-rust-musl
+	cd images/network-pvh && cargo build --release --features libc-debug-exit-shutdown,cloud-hypervisor --target x86_64-unknown-linux-musl
+
 images/network-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(NETWORK_LINUX_ELF) images/network/benchmark.service
 	cp $(ALMA_BASE_IMAGE) $@
 	scripts/virt-customize.sh $@ $(NETWORK_LINUX_ELF) images/network/benchmark.service

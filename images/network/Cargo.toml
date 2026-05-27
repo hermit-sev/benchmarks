@@ -6,6 +6,8 @@ edition = "2024"
 default = []
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve"]
+# Don't use in this project. It is for the pvh sibling only
+cloud-hypervisor = []
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg" , default-features=false, features=["tcp", "virtio-net", "pci"]}
