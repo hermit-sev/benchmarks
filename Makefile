@@ -48,6 +48,11 @@ images/linux-kernel/vmlinuz: images/linux-kernel/linux-7.0.9
 	make -j$(nproc) && \
 	cp arch/x86/boot/bzImage ../vmlinuz
 
+# decompress vmlinuz -> uncompressed vmlinux ELF.
+images/linux-kernel/vmlinux: images/linux-kernel/vmlinuz scripts/extract-vmlinux
+	@echo "Extracting uncompressed vmlinux from $<"
+	scripts/extract-vmlinux $< > $@
+
 # --- hypervisors ---
 
 $(UHYVE_BIN): # $(UHYVE_REPO)/Cargo.toml
@@ -257,15 +262,6 @@ bench-hello-qemu-linux-alma: images/hello-linux-alma.qcow2
 	  --disk images/hello-linux-alma.qcow2 \
 	  --out-dir $(OUT_DIR)
 
-bench-hello-qemu-linux-minimal: images/hello-linux-minimal-initrd.img images/linux-kernel/vmlinuz
-	cargo run --release -- run \
-	   --platform qemu-microvm-minimal-linux \
-	   --benchmark hello-world-roundtrip \
-	   --iterations $(HELLO_ITERATIONS) \
-	   --kernel images/linux-kernel/vmlinuz \
-	   --initramfs images/hello-linux-minimal-initrd.img \
-	   --out-dir $(OUT_DIR)
-
 bench-hello-firecracker-linux-alma: $(FIRECRACKER_BIN) images/hello-linux-alma-firecracker.raw images/hello-linux-alma-extracted/vmlinux images/hello-linux-alma-extracted/initramfs.img
 	cargo run --release -- run \
 	  --platform firecracker \
@@ -286,6 +282,25 @@ bench-hello-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/hello-li
 	  --kernel images/hello-linux-alma-extracted/vmlinux \
 	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
 	  --out-dir $(OUT_DIR)
+
+bench-hello-qemu-microvm-linux-minimal: images/hello-linux-minimal-initrd.img images/linux-kernel/vmlinuz
+	cargo run --release -- run \
+	   --platform qemu-microvm-minimal-linux \
+	   --benchmark hello-world-roundtrip \
+	   --iterations $(HELLO_ITERATIONS) \
+	   --kernel images/linux-kernel/vmlinuz \
+	   --initramfs images/hello-linux-minimal-initrd.img \
+	   --out-dir $(OUT_DIR)
+
+bench-hello-firecracker-linux-minimal: images/hello-linux-minimal-initrd.img images/linux-kernel/vmlinux
+	cargo run --release -- run \
+	   --platform firecracker \
+	   --benchmark hello-world-roundtrip \
+	   --iterations $(HELLO_ITERATIONS) \
+	   --kernel images/linux-kernel/vmlinux \
+	   --initramfs images/hello-linux-minimal-initrd.img \
+	   --hypervisor-bin $(FIRECRACKER_BIN) \
+	   --out-dir $(OUT_DIR)
 	
 # bench-hello-world: bench-hello-hermit bench-hello-qemu-alma
 

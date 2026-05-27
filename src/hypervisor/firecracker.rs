@@ -29,7 +29,11 @@ impl FirecrackerBackend {
                 kernel.clone(),
                 initramfs.clone(),
                 None,
-                opts.kernel_args.join(" "),
+                if opts.kernel_args.is_empty() {
+                    "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1".to_string()
+                } else {
+                    opts.kernel_args.join(" ")
+                },
             ),
             GuestImage::LinuxImage {
                 disk,
