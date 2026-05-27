@@ -1,12 +1,5 @@
 use anyhow::Result;
 
-use crate::benchmarks::{
-    hello_world_duration::HelloWorldRoundtrip,
-    memory_overhead::MemoryOverhead,
-    network_throughput::{NetworkThroughputReceive, NetworkThroughputSend},
-    python_roundtrip::PythonRoundtrip,
-    scaling::Scaling,
-};
 use crate::cli::BenchArgs;
 use crate::hypervisor::Platform;
 use crate::result::BenchmarkResult;
@@ -61,17 +54,4 @@ pub enum BenchmarkKind {
     NetworkThroughputReceive,
     #[value(name = "network-send")]
     NetworkThroughputSend,
-}
-
-impl BenchmarkKind {
-    pub fn slug(self) -> &'static str {
-        match self {
-            Self::HelloWorldRoundtrip => HelloWorldRoundtrip::slug(),
-            Self::PythonRoundtrip => PythonRoundtrip::slug(),
-            Self::Scaling => Scaling::slug(),
-            Self::MemoryOverhead => MemoryOverhead::slug(),
-            Self::NetworkThroughputReceive => NetworkThroughputReceive::slug(),
-            Self::NetworkThroughputSend => NetworkThroughputSend::slug(),
-        }
-    }
 }
