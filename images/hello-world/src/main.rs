@@ -1,31 +1,42 @@
 #[cfg(target_os = "hermit")]
 use hermit as _;
 
+#[cfg(all(feature = "cloud-hypervisor", target_arch = "x86_64"))]
+use x86_64::instructions::port::Port;
+
 #[cfg(feature = "snapshot")]
 unsafe extern "C" {
-	fn sys_snapshot() -> u32;
+    fn sys_snapshot() -> u32;
 }
 
 #[cfg(feature = "libc-debug-exit-shutdown")]
 fn power_off() -> ! {
-	// Exit via QEMU's `isa-debug-exit` device on port 0x0f4. Requires the I/O
-	// privilege level to be raised so userspace can execute `out`.
-	#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-	unsafe {
-		libc::iopl(3);
-		std::arch::asm!("out dx, al", in("dx") 0xf4u16, in("al") 0u8);
-	}
-	std::process::abort();
+    // Exit the VM from userspace. We assume PID 1 runs as root.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    unsafe {
+        libc::iopl(3);
+
+        #[cfg(feature = "cloud-hypervisor")]
+        {
+            let mut acpi_port: Port<u16> = Port::new(0x600);
+            let bits: u16 = (1 << 2) | (1 << 4) | (1 << 5);
+            acpi_port.write(bits);
+        }
+
+        // Fallback for QEMU microvm.
+        std::arch::asm!("out dx, al", in("dx") 0xf4u16, in("al") 0u8);
+    }
+    std::process::abort();
 }
 
 fn main() {
-	#[cfg(feature = "snapshot")]
-	unsafe {
-		sys_snapshot();
-	}
+    #[cfg(feature = "snapshot")]
+    unsafe {
+        sys_snapshot();
+    }
 
-	println!("Hello world!");
+    println!("Hello world!");
 
-	#[cfg(feature = "libc-debug-exit-shutdown")]
-	power_off();
+    #[cfg(feature = "libc-debug-exit-shutdown")]
+    power_off();
 }

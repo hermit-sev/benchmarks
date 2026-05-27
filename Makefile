@@ -13,8 +13,14 @@ MEMORY_ITERATIONS ?= 10
 NETWORK_ITERATIONS ?= 10
 OUT_DIR ?= results
 
+# Kernel is built with 3/4 of the cores to avoid system lockup.
+KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
+KERNEL_SRC := images/linux-kernel/linux-7.0.9
+KERNEL_BUILD_PVH := $(abspath images/linux-kernel/build-pvh)
+
 HELLO_LINUX_ELF := images/hello-world/target/release/hello-world
 HELLO_LINUX_INITRD_ELF := images/hello-world/target/x86_64-unknown-linux-musl/release/hello-world
+HELLO_LINUX_INITRD_CH_ELF := images/hello-world-pvh/target/x86_64-unknown-linux-musl/release/hello-world-pvh
 NW_BENCH_LINUX_ELF := images/network-bench/target/release/network-bench
 ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
@@ -41,17 +47,26 @@ images/linux-kernel/linux-7.0.9:
 	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
 	tar xf linux-7.0.9.tar.xz
 
-images/linux-kernel/vmlinuz: images/linux-kernel/linux-7.0.9
-	cd $< && make kvm_guest.config && \
-	./scripts/config -e CONFIG_BLK_DEV_INITRD && \
-	make olddefconfig && \
-	make -j$(nproc) && \
-	cp arch/x86/boot/bzImage ../vmlinuz
+images/linux-kernel/vmlinuz: $(KERNEL_SRC)
+	$(MAKE) -C $(KERNEL_SRC) kvm_guest.config
+	cd $(KERNEL_SRC) && ./scripts/config -e CONFIG_BLK_DEV_INITRD
+	$(MAKE) -C $(KERNEL_SRC) olddefconfig
+	$(MAKE) -C $(KERNEL_SRC) -j$(KERNEL_JOBS)
+	cp $(KERNEL_SRC)/arch/x86/boot/bzImage images/linux-kernel/vmlinuz
 
 # decompress vmlinuz -> uncompressed vmlinux ELF.
 images/linux-kernel/vmlinux: images/linux-kernel/vmlinuz scripts/extract-vmlinux
 	@echo "Extracting uncompressed vmlinux from $<"
 	scripts/extract-vmlinux $< > $@
+
+# out-of-tree vmlinux with PVH support
+images/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
+	@mkdir -p $(KERNEL_BUILD_PVH)
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
+	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
+	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) -j$(KERNEL_JOBS)
+	cp $(KERNEL_BUILD_PVH)/vmlinux images/linux-kernel/vmlinux-pvh
 
 # --- hypervisors ---
 
@@ -102,6 +117,9 @@ $(HELLO_LINUX_ELF):
 $(HELLO_LINUX_INITRD_ELF): ensure-rust-musl
 	cd images/hello-world && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
 
+$(HELLO_LINUX_INITRD_CH_ELF): ensure-rust-musl
+	cd images/hello-world-pvh && cargo build --release --features libc-debug-exit-shutdown,cloud-hypervisor --target x86_64-unknown-linux-musl
+
 images/hello-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello-world/benchmark.service
 	@echo "Building $@"
 	cp $(ALMA_BASE_IMAGE) $@
@@ -133,6 +151,12 @@ images/hello-linux-alma-extracted/vmlinux: images/hello-linux-alma-extracted/vml
 images/hello-linux-minimal-initrd.img: $(HELLO_LINUX_INITRD_ELF)
 	stage=$$(mktemp -d) && \
 	  cp $(HELLO_LINUX_INITRD_ELF) $$stage/init && \
+	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
+	  rm -rf $$stage
+
+images/hello-linux-minimal-initrd-cloud-hypervisor.img: $(HELLO_LINUX_INITRD_CH_ELF)
+	stage=$$(mktemp -d) && \
+	  cp $(HELLO_LINUX_INITRD_CH_ELF) $$stage/init && \
 	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
 	  rm -rf $$stage
 
@@ -283,6 +307,8 @@ bench-hello-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/hello-li
 	  --initramfs images/hello-linux-alma-extracted/initramfs.img \
 	  --out-dir $(OUT_DIR)
 
+bench-hello-linux-alma: bench-hello-qemu-linux-alma bench-hello-firecracker-linux-alma bench-hello-cloud-hypervisor-linux-alma
+
 bench-hello-qemu-microvm-linux-minimal: images/hello-linux-minimal-initrd.img images/linux-kernel/vmlinuz
 	cargo run --release -- run \
 	   --platform qemu-microvm-minimal-linux \
@@ -301,8 +327,19 @@ bench-hello-firecracker-linux-minimal: images/hello-linux-minimal-initrd.img ima
 	   --initramfs images/hello-linux-minimal-initrd.img \
 	   --hypervisor-bin $(FIRECRACKER_BIN) \
 	   --out-dir $(OUT_DIR)
-	
-# bench-hello-world: bench-hello-hermit bench-hello-qemu-alma
+
+bench-hello-cloud-hypervisor-linux-minimal: images/hello-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static
+	cargo run --release -- run \
+	   --platform cloud-hypervisor \
+	   --benchmark hello-world-roundtrip \
+	   --iterations $(HELLO_ITERATIONS) \
+	   --kernel images/linux-kernel/vmlinux-pvh \
+	   --initramfs images/hello-linux-minimal-initrd-cloud-hypervisor.img \
+	   --out-dir $(OUT_DIR)
+
+bench-hello-linux-minimal: bench-hello-qemu-microvm-linux-minimal bench-hello-firecracker-linux-minimal bench-hello-cloud-hypervisor-linux-minimal
+
+bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
 
 # --- network_throughput (not yet implemented in hyperbench) ---
 

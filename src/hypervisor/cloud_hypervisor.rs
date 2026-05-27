@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::process::Command;
 use std::{path::Path, process::Stdio};
 
@@ -50,8 +50,15 @@ impl HypervisorBackend for CloudHypervisorBackend {
                     opts.capture_guest_output,
                 )
             }
-            GuestImage::KernelAndInitrd { .. } => {
-                bail!("cloud-hypervisor: kernel+initrd boot without a disk is not implemented")
+            GuestImage::KernelAndInitrd { kernel, initramfs } => {
+                let cmdline = "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1";
+                spawn_linux_elf(
+                    args,
+                    kernel,
+                    initramfs.as_deref(),
+                    cmdline,
+                    opts.capture_guest_output,
+                )
             }
         }
     }
@@ -121,6 +128,23 @@ fn spawn_linux_disk(
     args.push("--disk".into());
     args.push(format!("path={},readonly=on", disk.to_string_lossy()));
     spawn(&args, capture_guest_output, "linux-disk")
+}
+
+fn spawn_linux_elf(
+    mut args: Vec<String>,
+    kernel: &Path,
+    initramfs: Option<&Path>,
+    cmdline: &str,
+    capture_guest_output: bool,
+) -> Result<VmProcess> {
+    append_cmdline(&mut args, cmdline);
+    args.push("--kernel".into());
+    args.push(kernel.to_string_lossy().into_owned());
+    if let Some(initramfs) = initramfs {
+        args.push("--initramfs".into());
+        args.push(initramfs.to_string_lossy().into_owned());
+    }
+    spawn(&args, capture_guest_output, "linux-initrd")
 }
 
 fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmProcess> {

@@ -41,6 +41,7 @@ name = "hello-world-pvh"
 version = "0.0.0"
 dependencies = [
  "hermit",
+ "libc",
  "x86_64",
 ]
 
@@ -61,6 +62,12 @@ checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys",
 ]
+
+[[package]]
+name = "libc"
+version = "0.2.186"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "rustversion"
