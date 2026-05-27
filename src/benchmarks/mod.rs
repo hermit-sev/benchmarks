@@ -9,10 +9,10 @@ pub use benchmark::BenchmarkKind;
 
 use anyhow::Result;
 
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::result::BenchmarkResult;
 
-pub fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
     use benchmark::Benchmark;
     use hello_world_duration::HelloWorldRoundtrip;
     use memory_overhead::MemoryOverhead;

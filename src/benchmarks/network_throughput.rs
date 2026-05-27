@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use regex::Regex;
 
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::hypervisor::{from_platform, HypervisorBackend, NetworkConfig, SpawnOpts};
 use crate::result::BenchmarkResult;
@@ -28,7 +28,10 @@ impl Benchmark for NetworkThroughputReceive {
         "network-receive"
     }
 
-    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+        if args.concurrency != 1 {
+            anyhow::bail!("network benchmarks only support --concurrency 1");
+        }
         let platform = args.platform()?;
         let mut opts = network_spawn_opts(
             args,
@@ -45,7 +48,7 @@ impl Benchmark for NetworkThroughputReceive {
             name: "tap11".to_string(),
         });
 
-        let name = Self::criterion_name(&platform, args.concurrency);
+        let name = Self::criterion_name(&platform, None);
 
         let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
             let mut opts = opts.clone();
@@ -58,7 +61,7 @@ impl Benchmark for NetworkThroughputReceive {
             "bits/s",
             args.iterations,
             samples,
-            args.concurrency,
+            None,
         ))
     }
 }
@@ -70,7 +73,10 @@ impl Benchmark for NetworkThroughputSend {
         "network-send"
     }
 
-    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+        if args.concurrency != 1 {
+            anyhow::bail!("network benchmarks only support --concurrency 1");
+        }
         let platform = args.platform()?;
         let test_argument = format!("{HERMIT_GATEWAY}:{BENCH_PORT}/{TOTAL_BYTES}");
         let mut opts = network_spawn_opts(
@@ -92,7 +98,7 @@ impl Benchmark for NetworkThroughputSend {
             name: "tap11".to_string(),
         });
 
-        let name = Self::criterion_name(&platform, args.concurrency);
+        let name = Self::criterion_name(&platform, None);
 
         let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
             let mut opts = opts.clone();
@@ -105,12 +111,12 @@ impl Benchmark for NetworkThroughputSend {
             "bits/s",
             args.iterations,
             samples,
-            args.concurrency,
+            None,
         ))
     }
 }
 
-fn network_spawn_opts(args: &RunArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
+fn network_spawn_opts(args: &BenchArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
     let mut opts = args.spawn_opts()?;
     opts.memory_mb = 2048;
     opts.network = Some(NetworkConfig::Tap {

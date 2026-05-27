@@ -1,16 +1,12 @@
-use std::io::{BufRead, BufReader};
-use std::net::{SocketAddr, TcpListener};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
 use super::benchmark::Benchmark;
-
-const LISTEN_PORT: u16 = 8008;
 
 pub struct Scaling;
 
@@ -19,10 +15,8 @@ impl Benchmark for Scaling {
         "scaling"
     }
 
-    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
-        let concurrency = args
-            .concurrency
-            .ok_or_else(|| anyhow::anyhow!("--concurrency is required for scaling benchmark"))?;
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+        let concurrency = args.concurrency;
 
         let platform = args.platform()?;
         let backend = args.backend()?;
@@ -31,6 +25,7 @@ impl Benchmark for Scaling {
         let name = Self::criterion_name(&platform, Some(concurrency));
         let samples = criterion_runner::measure(&name, args.iterations, || {
             scaling_iteration(backend.as_ref(), &opts, concurrency)
+                .with_context(|| format!("spawn {concurrency} instance(s)"))
         })?;
 
         Ok(Self::into_result(
@@ -52,24 +47,16 @@ fn scaling_iteration(
         bail!("concurrency must be at least 1");
     }
 
-    let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
-        .context("bind TCP listener for scaling")?;
-
     let start = Instant::now();
-    let vms: Vec<_> = (0..concurrency)
-        .map(|_| backend.spawn(opts))
-        .collect::<Result<_>>()?;
+    let mut vms = Vec::with_capacity(concurrency);
+    for _ in 0..concurrency {
+        vms.push(backend.spawn(opts).context("spawn instance")?);
+    }
 
-    for i in 0..concurrency {
-        let (stream, _) = listener
-            .accept()
-            .with_context(|| format!("wait for guest {i}/{concurrency}"))?;
-        let mut reader = BufReader::new(stream);
-        let mut line = String::new();
-        let _ = reader.read_line(&mut line);
+    for vm in vms {
+        let _output = vm.wait().context("wait for instance completion")?;
     }
 
     let elapsed = start.elapsed();
-    drop(vms);
     Ok(elapsed)
 }

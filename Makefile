@@ -8,6 +8,8 @@ FIRECRACKER_BIN := ./firecracker-tools/firecracker-v1.15.1-x86_64
 HELLO_ITERATIONS ?= 10
 PYTHON_ITERATIONS ?= 10
 NETWORK_ITERATIONS ?= 10
+SCALING_ITERATIONS ?= 10
+SCALING_CONCURRENCIES ?= 1,10,100,1000
 OUT_DIR ?= results
 
 RUST_STD_HERMIT_VERSION ?= 1.92.0
@@ -198,10 +200,11 @@ images/hermit-loader-x86_64-fc:
 
 # -------------------------- benchmarks --------------------------
 #
-# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK)
-#   ID        — benchmark slug and target prefix (e.g. network-send)
-#   IMAGE     — guest image stem under images/ (e.g. network for network-send)
-#   NETWORK   — non-empty adds ensure-tap-devices
+# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS)
+#   ID         — benchmark slug and target prefix (e.g. network-send)
+#   IMAGE      — guest image stem under images/ (e.g. network for network-send)
+#   NETWORK    — non-empty adds ensure-tap-devices
+#   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 
 define BENCHMARK
 bench-$(1)-uhyve-hermit: $(UHYVE_BIN) images/$(2)-hermit $(if $(4),ensure-tap-devices,)
@@ -211,7 +214,8 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) images/$(2)-hermit $(if $(4),ensure-tap-de
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) images/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -220,7 +224,8 @@ bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) images/$(2)-hermit-snapshot $(if 
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit-snapshot \
 	  --hypervisor-bin $(UHYVE_BIN) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-qemu-hermit: images/$(2)-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -229,7 +234,8 @@ bench-$(1)-qemu-hermit: images/$(2)-hermit images/hermit-loader-x86_64 $(if $(4)
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit \
 	  --loader images/hermit-loader-x86_64 \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-qemu-microvm-hermit: images/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -237,7 +243,8 @@ bench-$(1)-qemu-microvm-hermit: images/$(2)-hermit-pvh $(if $(4),ensure-tap-devi
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit-pvh \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-cloud-hypervisor-hermit: images/$(2)-hermit-pvh-cloud-hypervisor cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -245,7 +252,8 @@ bench-$(1)-cloud-hypervisor-hermit: images/$(2)-hermit-pvh-cloud-hypervisor clou
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit-pvh-cloud-hypervisor \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) images/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -254,7 +262,8 @@ bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) images/$(2)-hermit-pvh $(if $(
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-hermit-pvh \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
@@ -264,7 +273,8 @@ bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_
 	  --disk images/$(2)-linux-alma.qcow2 \
 	  --kernel $(ALMA_VMLINUZ) \
 	  --initramfs $(ALMA_INITRAMFS) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS)
 	cargo run --release -- run \
@@ -275,7 +285,8 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-fir
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS)
 	cargo run --release -- run \
@@ -285,7 +296,8 @@ bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linu
 	  --disk images/$(2)-linux-alma.qcow2 \
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinuz
 	cargo run --release -- run \
@@ -294,7 +306,8 @@ bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img imag
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinuz \
 	  --initramfs images/$(2)-linux-minimal-initrd.img \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN)
 	cargo run --release -- run \
@@ -304,7 +317,8 @@ bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img image
 	  --kernel images/linux-kernel/vmlinux \
 	  --initramfs images/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static
 	cargo run --release -- run \
@@ -313,7 +327,8 @@ bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-clou
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinux-pvh \
 	  --initramfs images/$(2)-linux-minimal-initrd-cloud-hypervisor.img \
-	  --out-dir $(OUT_DIR)
+	  --out-dir $(OUT_DIR) \
+	  $(5)
 
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
@@ -336,16 +351,18 @@ endef
 
 # ----------------------------------------------------------------
 
-$(eval $(call BENCHMARK,hello,hello,$(HELLO_ITERATIONS),))
-$(eval $(call BENCHMARK,network-send,network,$(NETWORK_ITERATIONS),1))
-$(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1))
-$(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),))
+$(eval $(call BENCHMARK,hello,hello,$(HELLO_ITERATIONS),,))
+$(eval $(call BENCHMARK,network-send,network,$(NETWORK_ITERATIONS),1,))
+$(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,))
+$(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,))
+$(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
 bench-network-send-all: bench-network-send-hermit bench-network-send-linux-alma
 bench-network-receive-all: bench-network-receive-hermit bench-network-receive-linux-alma
 bench-network: bench-network-send-all bench-network-receive-all
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
+bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 
 bench-all: bench-hello bench-network bench-python
 

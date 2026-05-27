@@ -7,14 +7,14 @@ use crate::benchmarks::{
     python_roundtrip::PythonRoundtrip,
     scaling::Scaling,
 };
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::hypervisor::Platform;
 use crate::result::BenchmarkResult;
 use clap::ValueEnum;
 
 pub trait Benchmark {
     fn slug() -> &'static str;
-    fn run(args: &RunArgs) -> Result<BenchmarkResult>;
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult>;
 
     fn criterion_name(platform: &Platform, concurrency: Option<usize>) -> String {
         crate::benchmarks::criterion_name(Self::slug(), platform, concurrency)

@@ -8,6 +8,7 @@ use anyhow::Context;
 use clap::Parser;
 
 use cli::{Cli, Command};
+use cli::BenchArgs;
 use result::BenchmarkResult;
 
 fn main() -> anyhow::Result<()> {
@@ -15,17 +16,23 @@ fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Command::Run(args) => {
-            let benchmark_result = benchmarks::run(&args)?;
-            let path = BenchmarkResult::default_output_path(
-                &args.out_dir,
-                &benchmark_result.benchmark,
-                &benchmark_result.platform,
-                benchmark_result.concurrency,
-            );
-            benchmark_result
-                .export(&path)
-                .with_context(|| format!("export results to {}", path.display()))?;
-            println!("wrote {}", path.display());
+            let requested_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
+
+            for &n in &requested_values {
+                let bench_args = BenchArgs::from_run_args(&args, n);
+                let benchmark_result = benchmarks::run(&bench_args)?;
+
+                let path = BenchmarkResult::default_output_path(
+                    &bench_args.out_dir,
+                    &benchmark_result.benchmark,
+                    &benchmark_result.platform,
+                    benchmark_result.concurrency,
+                );
+                benchmark_result
+                    .export(&path)
+                    .with_context(|| format!("export results to {}", path.display()))?;
+                println!("wrote {}", path.display());
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
@@ -13,12 +13,15 @@ impl Benchmark for PythonRoundtrip {
         "python"
     }
 
-    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+        if args.concurrency != 1 {
+            anyhow::bail!("python benchmark only supports --concurrency 1");
+        }
         let platform = args.platform()?;
         // let backend = args.backend()?;
         // let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&platform, args.concurrency);
+        let name = Self::criterion_name(&platform, None);
         let samples = criterion_runner::measure(&name, args.iterations, || {
             unimplemented!()
             // tcp_roundtrip_iteration(backend.as_ref(), args, &opts)
@@ -29,7 +32,7 @@ impl Benchmark for PythonRoundtrip {
             "seconds",
             args.iterations,
             samples,
-            args.concurrency,
+            None,
         ))
     }
 }

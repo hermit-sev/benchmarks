@@ -51,13 +51,48 @@ pub struct RunArgs {
     #[arg(long)]
     pub initramfs: Option<PathBuf>,
 
-    #[arg(long)]
-    pub concurrency: Option<usize>,
+    #[arg(long, value_delimiter = ',', num_args = 1..)]
+    pub concurrency: Option<Vec<usize>>,
 
     #[arg(long)]
     pub hypervisor_bin: Option<PathBuf>,
 }
-impl RunArgs {
+
+// Note: `RunArgs` is intentionally kept as the raw CLI input struct.
+// Benchmark execution is done via `BenchArgs` (single-concurrency).
+
+#[derive(Clone)]
+pub struct BenchArgs {
+    pub platform: String,
+    pub benchmark: BenchmarkKind,
+    pub iterations: usize,
+    pub out_dir: PathBuf,
+    pub hermit_image: Option<PathBuf>,
+    pub loader: Option<PathBuf>,
+    pub disk: Option<PathBuf>,
+    pub kernel: Option<PathBuf>,
+    pub initramfs: Option<PathBuf>,
+    pub hypervisor_bin: Option<PathBuf>,
+    pub concurrency: usize,
+}
+
+impl BenchArgs {
+    pub fn from_run_args(run: &RunArgs, concurrency: usize) -> Self {
+        Self {
+            platform: run.platform.clone(),
+            benchmark: run.benchmark,
+            iterations: run.iterations,
+            out_dir: run.out_dir.clone(),
+            hermit_image: run.hermit_image.clone(),
+            loader: run.loader.clone(),
+            disk: run.disk.clone(),
+            kernel: run.kernel.clone(),
+            initramfs: run.initramfs.clone(),
+            hypervisor_bin: run.hypervisor_bin.clone(),
+            concurrency,
+        }
+    }
+
     pub(crate) fn platform(&self) -> Result<Platform> {
         Platform::parse(&self.platform)
     }

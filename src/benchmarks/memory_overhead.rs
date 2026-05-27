@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener};
 
-use crate::cli::RunArgs;
+use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
@@ -18,12 +18,15 @@ impl Benchmark for MemoryOverhead {
         "memory_overhead"
     }
 
-    fn run(args: &RunArgs) -> Result<BenchmarkResult> {
+    fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+        if args.concurrency != 1 {
+            anyhow::bail!("memory_overhead benchmark only supports --concurrency 1");
+        }
         let platform = args.platform()?;
         let backend = args.backend()?;
         let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&platform, args.concurrency);
+        let name = Self::criterion_name(&platform, None);
         let samples = criterion_runner::measure_values(&name, args.iterations, || {
             one_iteration(backend.as_ref(), &opts)
         })?;
@@ -33,7 +36,7 @@ impl Benchmark for MemoryOverhead {
             "bytes",
             args.iterations,
             samples,
-            args.concurrency,
+            None,
         ))
     }
 }
