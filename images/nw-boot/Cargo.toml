@@ -1,0 +1,15 @@
+[package]
+name = "nw-boot"
+edition = "2024"
+
+[features]
+default = []
+snapshot = ["uhyve"]
+uhyve = ["hermit/uhyve"]
+libc-debug-exit-shutdown = ["dep:libc"]
+
+[target.'cfg(target_os = "hermit")'.dependencies]
+hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg" , default-features=false, features=["tcp", "virtio-net", "pci"]}
+
+[dependencies]
+libc = { version = "0.2", optional = true }

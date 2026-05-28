@@ -1,0 +1,23 @@
+[Unit]
+Description=Execute benchmark
+After=basic.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+StandardOutput=journal+console
+StandardError=journal+console
+# Bring up the TAP-facing interface ourselves: NetworkManager has no profile
+# for it, and the kernel's ip= autoconfig is a no-op without CONFIG_IP_PNP.
+ExecStartPre=/usr/sbin/ip link set eth0 up
+ExecStartPre=/usr/sbin/ip addr add ${ARG1}/24 dev eth0
+ExecStartPre=/usr/sbin/ip route add default via 10.0.5.2
+ExecStart=/usr/local/bin/benchmark ${ARG2}
+# Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
+# instead of exiting. A guest-initiated reboot (i8042 reset via reboot=k) is the
+# only clean exit signal firecracker honours.
+ExecStopPost=/usr/bin/systemctl --no-block reboot
+
+[Install]
+WantedBy=multi-user.target

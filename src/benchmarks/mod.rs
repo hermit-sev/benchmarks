@@ -6,6 +6,7 @@ use clap::ValueEnum;
 
 mod hello_world_duration;
 mod memory_overhead;
+mod nw_boot;
 mod network_throughput;
 mod python_roundtrip;
 mod scaling;
@@ -13,6 +14,7 @@ mod scaling;
 pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
     use hello_world_duration::HelloWorldRoundtrip;
     use memory_overhead::MemoryOverhead;
+    use nw_boot::NwBoot;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
     use python_roundtrip::PythonRoundtrip;
     use scaling::Scaling;
@@ -24,6 +26,7 @@ pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
         BenchmarkKind::MemoryOverhead => MemoryOverhead::run(args),
         BenchmarkKind::NetworkThroughputReceive => NetworkThroughputReceive::run(args),
         BenchmarkKind::NetworkThroughputSend => NetworkThroughputSend::run(args),
+        BenchmarkKind::NwBoot => NwBoot::run(args),
     }
 }
 
@@ -76,4 +79,6 @@ pub enum BenchmarkKind {
     NetworkThroughputReceive,
     #[value(name = "network-send")]
     NetworkThroughputSend,
+    #[value(name = "nw-boot")]
+    NwBoot,
 }
