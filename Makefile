@@ -55,8 +55,9 @@ $(RUST_STD_HERMIT_STAMP):
 	@touch "$@"
 
 images/linux-kernel/linux-7.0.9:
-	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
-	tar xf linux-7.0.9.tar.xz
+	@mkdir -p images/linux-kernel
+	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O images/linux-kernel/linux-7.0.9.tar.xz
+	tar -C images/linux-kernel -xf images/linux-kernel/linux-7.0.9.tar.xz
 
 images/linux-kernel/vmlinuz images/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
@@ -191,6 +192,7 @@ endef
 
 $(eval $(call IMAGES,hello))
 $(eval $(call IMAGES,network))
+$(eval $(call IMAGES,scaling))
 
 
 # -------------------------- benchmarks --------------------------
@@ -266,12 +268,10 @@ bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --disk images/$(2)-linux-alma.qcow2 \
-	  --kernel $(ALMA_VMLINUZ) \
-	  --initramfs $(ALMA_INITRAMFS) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS)
+bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform firecracker \
 	  --benchmark $(1) \
@@ -283,7 +283,7 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-fir
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS)
+bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform cloud-hypervisor \
 	  --benchmark $(1) \
@@ -294,7 +294,7 @@ bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linu
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinuz
+bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
@@ -304,7 +304,7 @@ bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img imag
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN)
+bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform firecracker \
 	  --benchmark $(1) \
@@ -315,7 +315,7 @@ bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img image
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static
+bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform cloud-hypervisor \
 	  --benchmark $(1) \
@@ -353,13 +353,13 @@ $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
-bench-network-send-all: bench-network-send-hermit bench-network-send-linux-alma
-bench-network-receive-all: bench-network-receive-hermit bench-network-receive-linux-alma
+bench-network-send-all: bench-network-send-hermit bench-network-send-linux-alma bench-network-send-linux-minimal
+bench-network-receive-all: bench-network-receive-hermit bench-network-receive-linux-alma bench-network-receive-linux-minimal
 bench-network: bench-network-send-all bench-network-receive-all
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 
-bench-all: bench-hello bench-network bench-python
+bench-all: bench-hello bench-network bench-scaling
 
 clean:
 	sudo scripts/create_tap.sh --delete
