@@ -43,6 +43,10 @@ impl HypervisorBackend for UhyveBackend {
                 }
 
                 cmd.arg("--");
+                if let Some(ip_addr) = &opts.ip_addr {
+                    cmd.arg(format!("-ip"));
+                    cmd.arg(format!("{ip_addr}"));
+                }
                 cmd.args(&opts.kernel_args);
 
                 let child = cmd.spawn().with_context(|| {
