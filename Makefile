@@ -31,7 +31,7 @@ ALMA_INITRAMFS := images/linux-alma-extracted/initramfs.img
 .DELETE_ON_ERROR:
 
 .PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl ensure-rust-std-hermit \
-	$(UHYVE_BIN) cloud-hypervisor-static
+	$(UHYVE_BIN)
 
 all: bench-all
 
