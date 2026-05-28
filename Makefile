@@ -138,7 +138,7 @@ build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
 
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
-	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network,$(1)),pci-network,) --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd images/$(1)-pvh && cargo rustc --release $(if $(filter network,$(1)),--features pci-network,) --target x86_64-unknown-hermit -- -Crelocation-model=static
 
 build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
 	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network,$(1)),pci-network,cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
