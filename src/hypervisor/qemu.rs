@@ -5,7 +5,10 @@ use anyhow::{bail, Context, Result};
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{
+    linux_setenv_tokens, minimal_linux_boot_args, GuestImage, HypervisorBackend, SpawnOpts,
+    VmProcess,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub enum QemuProfile {
@@ -64,7 +67,7 @@ impl HypervisorBackend for QemuBackend {
                 let mut cmdline = String::from(
                     "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay",
                 );
-                for token in setenv_tokens(&opts.kernel_args)? {
+                for token in linux_setenv_tokens(opts)? {
                     cmdline.push(' ');
                     cmdline.push_str(&token);
                 }
@@ -162,10 +165,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 if !matches!(self.profile, QemuProfile::KernelAndInitrd) {
                     bail!("this QEMU platform does not support linux-elf boot");
                 }
-                args_append_args(
-                    &mut base_args,
-                    "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1",
-                );
+                args_append_args(&mut base_args, &minimal_linux_boot_args(opts));
                 // ACPI is disabled in microvm, so the guest exits by writing to
                 // this debug-exit ISA port instead of using ACPI power-off.
                 base_args.push("-device".into());

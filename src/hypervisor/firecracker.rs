@@ -7,28 +7,33 @@ use serde::Serialize;
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{
+    minimal_linux_boot_args, linux_setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts,
+    VmProcess,
+};
 
 #[derive(Debug)]
 pub struct FirecrackerBackend {
     hypervisor_bin: PathBuf,
-    config_path: PathBuf,
-    work_dir: PathBuf,
 }
 
 impl FirecrackerBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
+        let hypervisor_bin = opts
+            .hypervisor_bin
+            .clone()
+            .context("--hypervisor-bin is required for firecracker")?;
+        Ok(Self { hypervisor_bin })
+    }
+
+    fn vm_config(opts: &SpawnOpts) -> Result<VmConfig> {
         let (kernel, initrd, drives, boot_args) = match &opts.guest {
             GuestImage::HermitImage(path) => (path.clone(), None, None, opts.kernel_args.join(" ")),
             GuestImage::KernelAndInitrd { kernel, initramfs } => (
                 kernel.clone(),
                 initramfs.clone(),
                 None,
-                if opts.kernel_args.is_empty() {
-                    "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1".to_string()
-                } else {
-                    opts.kernel_args.join(" ")
-                },
+                minimal_linux_boot_args(opts),
             ),
             GuestImage::LinuxImage {
                 disk,
@@ -57,7 +62,7 @@ impl FirecrackerBackend {
                 let mut boot_args =
                     "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay"
                         .to_string();
-                for token in setenv_tokens(&opts.kernel_args)? {
+                for token in linux_setenv_tokens(opts)? {
                     boot_args.push(' ');
                     boot_args.push_str(&token);
                 }
@@ -69,18 +74,6 @@ impl FirecrackerBackend {
                 (kernel, initramfs.clone(), Some(drives), boot_args)
             }
         };
-
-        let hypervisor_bin = opts
-            .hypervisor_bin
-            .clone()
-            .context("--hypervisor-bin is required for firecracker")?;
-
-        let dir = tempfile::Builder::new()
-            .prefix("firecracker-vm-")
-            .tempdir()
-            .context("create firecracker tempdir")?;
-        let config_path = dir.path().join("config.json");
-        let work_dir = dir.keep();
 
         let network_interfaces = if let Some(network) = &opts.network {
             match network {
@@ -94,7 +87,7 @@ impl FirecrackerBackend {
             None
         };
 
-        let config = VmConfig {
+        Ok(VmConfig {
             boot_source: BootSource {
                 kernel_image_path: kernel.to_string_lossy().into_owned(),
                 initrd_path: initrd.as_ref().map(|p| p.to_string_lossy().into_owned()),
@@ -107,25 +100,28 @@ impl FirecrackerBackend {
                 smt: false,
             },
             network_interfaces,
-        };
-        let json =
-            serde_json::to_string_pretty(&config).context("serialize firecracker vm config")?;
-        fs::write(&config_path, json).context("write firecracker vm config")?;
-
-        Ok(Self {
-            hypervisor_bin,
-            config_path,
-            work_dir,
         })
     }
 }
 
 impl HypervisorBackend for FirecrackerBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+        let dir = tempfile::Builder::new()
+            .prefix("firecracker-vm-")
+            .tempdir()
+            .context("create firecracker tempdir")?;
+        let config_path = dir.path().join("config.json");
+        let work_dir = dir.keep();
+
+        let config = Self::vm_config(opts)?;
+        let json =
+            serde_json::to_string_pretty(&config).context("serialize firecracker vm config")?;
+        fs::write(&config_path, json).context("write firecracker vm config")?;
+
         let (_log_file, log_path) = tempfile::Builder::new()
             .prefix("firecracker-")
             .suffix(".log")
-            .tempfile_in(&self.work_dir)
+            .tempfile_in(&work_dir)
             .context("create firecracker log file")?
             .keep()
             .map_err(|e| anyhow::anyhow!("keep firecracker log file: {e}"))?;
@@ -133,7 +129,7 @@ impl HypervisorBackend for FirecrackerBackend {
         let mut cmd = Command::new(&self.hypervisor_bin);
         cmd.arg("--no-api")
             .arg("--config-file")
-            .arg(&self.config_path)
+            .arg(&config_path)
             .arg("--log-path")
             .arg(&log_path)
             .arg("--enable-pci");
@@ -147,7 +143,7 @@ impl HypervisorBackend for FirecrackerBackend {
             format!(
                 "spawn {} with config {}",
                 self.hypervisor_bin.display(),
-                self.config_path.display()
+                config_path.display()
             )
         })?;
 

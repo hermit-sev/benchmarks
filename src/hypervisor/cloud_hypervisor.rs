@@ -4,7 +4,10 @@ use std::{path::Path, process::Stdio};
 
 use crate::hypervisor::NetworkConfig;
 
-use super::{setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts, VmProcess};
+use super::{
+    linux_setenv_tokens, minimal_linux_boot_args, GuestImage, HypervisorBackend, SpawnOpts,
+    VmProcess,
+};
 
 #[derive(Debug)]
 pub struct CloudHypervisorBackend;
@@ -32,7 +35,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
                 const DEFAULT_CMDLINE: &str =
                     "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay";
                 let mut cmdline = DEFAULT_CMDLINE.to_string();
-                for token in setenv_tokens(&opts.kernel_args)? {
+                for token in linux_setenv_tokens(opts)? {
                     cmdline.push(' ');
                     cmdline.push_str(&token);
                 }
@@ -51,12 +54,12 @@ impl HypervisorBackend for CloudHypervisorBackend {
                 )
             }
             GuestImage::KernelAndInitrd { kernel, initramfs } => {
-                let cmdline = "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1";
+                let cmdline = minimal_linux_boot_args(opts);
                 spawn_linux_elf(
                     args,
                     kernel,
                     initramfs.as_deref(),
-                    cmdline,
+                    &cmdline,
                     opts.capture_guest_output,
                 )
             }

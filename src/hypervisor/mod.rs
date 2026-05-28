@@ -180,6 +180,37 @@ pub(crate) fn setenv_tokens(kernel_args: &[String]) -> Result<Vec<String>> {
         .collect()
 }
 
+/// Kernel cmdline for initrd-based minimal Linux (no systemd).
+pub(crate) fn minimal_linux_boot_args(opts: &SpawnOpts) -> String {
+    const BASE: &str = "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1";
+    let mut args = vec![BASE.to_string()];
+    if let Some(ip) = &opts.ip_addr {
+        args.push(format!("ARG1={ip}"));
+    }
+    args.extend(
+        opts.kernel_args
+            .iter()
+            .filter(|a| a.as_str() != "--")
+            .cloned(),
+    );
+    args.join(" ")
+}
+
+/// Map `ip_addr` to `ARG1` and remaining `kernel_args` (after `--`) to `ARG2`, …
+pub(crate) fn linux_setenv_tokens(opts: &SpawnOpts) -> Result<Vec<String>> {
+    let mut args = Vec::new();
+    if let Some(ip) = &opts.ip_addr {
+        args.push(ip.clone());
+    }
+    args.extend(
+        opts.kernel_args
+            .iter()
+            .filter(|a| a.as_str() != "--")
+            .cloned(),
+    );
+    setenv_tokens(&args)
+}
+
 pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn HypervisorBackend>> {
     Ok(match platform {
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
