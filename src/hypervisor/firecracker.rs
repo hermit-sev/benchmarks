@@ -63,7 +63,7 @@ impl FirecrackerBackend {
                 }
                 // Force NIC naming to `eth0` so the systemd service's
                 // hardcoded `ip link set eth0 …` matches the real device.
-                if opts.ip_addr.is_some() {
+                if opts.network.is_some() {
                     boot_args.push_str(" net.ifnames=0");
                 }
                 (kernel, initramfs.clone(), Some(drives), boot_args)
