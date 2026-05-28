@@ -37,7 +37,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "network-bench"
+name = "network"
 version = "0.0.0"
 dependencies = [
  "hermit",

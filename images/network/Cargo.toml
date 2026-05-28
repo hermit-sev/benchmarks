@@ -1,5 +1,5 @@
 [package]
-name = "network-bench"
+name = "network"
 edition = "2024"
 
 [features]

@@ -22,10 +22,6 @@ KERNEL_SRC := images/linux-kernel/linux-7.0.9
 KERNEL_BUILD := $(abspath images/linux-kernel/build)
 KERNEL_BUILD_PVH := $(abspath images/linux-kernel/build-pvh)
 
-HELLO_LINUX_ELF := images/hello/target/release/hello-world
-HELLO_LINUX_INITRD_ELF := images/hello/target/x86_64-unknown-linux-musl/release/hello-world
-HELLO_LINUX_INITRD_CH_ELF := images/hello-pvh/target/x86_64-unknown-linux-musl/release/hello-world-pvh
-NETWORK_LINUX_ELF := images/network/target/release/network-bench
 ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
 ALMA_VMLINUZ := images/linux-alma-extracted/vmlinuz
@@ -97,44 +93,6 @@ $(FIRECRACKER_BIN):
 $(ALMA_BASE_IMAGE):
 	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2 -O $@
 
-# --- images ---
-
-images/hello-hermit: ensure-rust-std-hermit
-	cd images/hello && cargo build --release --features uhyve --target x86_64-unknown-hermit
-	cp images/hello/target/x86_64-unknown-hermit/release/hello-world $@
-
-images/hello-hermit-snapshot: ensure-rust-std-hermit
-	cd images/hello && cargo build --release --features snapshot --target x86_64-unknown-hermit
-	cp images/hello/target/x86_64-unknown-hermit/release/hello-world $@
-
-images/hello-hermit-pvh: ensure-rust-std-hermit
-	cd images/hello-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
-	cp images/hello-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
-
-images/hello-hermit-pvh-cloud-hypervisor: ensure-rust-std-hermit
-	cd images/hello-pvh && cargo rustc --release --features cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
-	cp images/hello-pvh/target/x86_64-unknown-hermit/release/hello-world-pvh $@
-
-$(HELLO_LINUX_ELF):
-	cd images/hello && cargo build --release
-
-$(HELLO_LINUX_INITRD_ELF): ensure-rust-musl
-	cd images/hello && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
-
-$(HELLO_LINUX_INITRD_CH_ELF): ensure-rust-musl
-	cd images/hello-pvh && cargo build --release --features libc-debug-exit-shutdown,cloud-hypervisor --target x86_64-unknown-linux-musl
-
-images/hello-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello/benchmark.service
-	cp $(ALMA_BASE_IMAGE) $@
-	scripts/virt-customize.sh $@ $(HELLO_LINUX_ELF) images/hello/benchmark.service
-
-images/hello-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(HELLO_LINUX_ELF) images/hello/benchmark-firecracker.service
-	cp $(ALMA_BASE_IMAGE) $@
-	scripts/virt-customize.sh $@ $(HELLO_LINUX_ELF) images/hello/benchmark-firecracker.service
-
-images/hello-linux-alma-firecracker.raw: images/hello-linux-alma-firecracker.qcow2
-	qemu-img convert -O raw $< $@
-
 images/linux-alma-extracted/vmlinuz images/linux-alma-extracted/initramfs.img &: images/hello-linux-alma.qcow2
 	@mkdir -p images/linux-alma-extracted
 	virt-get-kernel -a $< -o images/linux-alma-extracted
@@ -144,65 +102,88 @@ images/linux-alma-extracted/vmlinuz images/linux-alma-extracted/initramfs.img &:
 $(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
 
-images/hello-linux-minimal-initrd.img: $(HELLO_LINUX_INITRD_ELF)
-	stage=$$(mktemp -d) && \
-	  cp $(HELLO_LINUX_INITRD_ELF) $$stage/init && \
-	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
-	  rm -rf $$stage
-
-images/hello-linux-minimal-initrd-cloud-hypervisor.img: $(HELLO_LINUX_INITRD_CH_ELF)
-	stage=$$(mktemp -d) && \
-	  cp $(HELLO_LINUX_INITRD_CH_ELF) $$stage/init && \
-	  (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $@ && \
-	  rm -rf $$stage
-
-images/network-hermit: ensure-rust-std-hermit
-	cd images/network && cargo build --release --features uhyve --target x86_64-unknown-hermit
-	cp images/network/target/x86_64-unknown-hermit/release/network-bench $@
-
-images/network-hermit-pvh: ensure-rust-std-hermit
-	cd images/network-pvh && cargo rustc --release --features pci-network --target x86_64-unknown-hermit -- -Crelocation-model=static
-	cp images/network-pvh/target/x86_64-unknown-hermit/release/network-bench $@
-
-images/network-hermit-pvh-cloud-hypervisor: ensure-rust-std-hermit
-	cd images/network-pvh && cargo rustc --release --features pci-network,cloud-hypervisor --target x86_64-unknown-hermit -- -Crelocation-model=static
-	cp images/network-pvh/target/x86_64-unknown-hermit/release/network-bench $@
-
-images/network-hermit-snapshot: ensure-rust-std-hermit
-	cd images/network && HERMIT_GATEWAY="10.0.5.2" cargo build --release --features uhyve,snapshot --target x86_64-unknown-hermit
-	cp images/network/target/x86_64-unknown-hermit/release/network-bench $@
-
-$(NETWORK_LINUX_ELF):
-	cd images/network && cargo build --release
-
-$(NETWORK_LINUX_INITRD_ELF): ensure-rust-musl
-	cd images/network && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
-
-$(NETWORK_LINUX_INITRD_CH_ELF): ensure-rust-musl
-	cd images/network-pvh && cargo build --release --features libc-debug-exit-shutdown,cloud-hypervisor --target x86_64-unknown-linux-musl
-
-images/network-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(NETWORK_LINUX_ELF) images/network/benchmark.service
-	cp $(ALMA_BASE_IMAGE) $@
-	scripts/virt-customize.sh $@ $(NETWORK_LINUX_ELF) images/network/benchmark.service
-
-images/network-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(NETWORK_LINUX_ELF) images/network/benchmark-firecracker.service
-	cp $(ALMA_BASE_IMAGE) $@
-	scripts/virt-customize.sh $@ $(NETWORK_LINUX_ELF) images/network/benchmark-firecracker.service
-
-images/network-linux-alma-firecracker.raw: images/network-linux-alma-firecracker.qcow2
-	qemu-img convert -O raw $< $@
-
-images/python-hermit:
-	@test -e $@ || (echo "missing $@ — add a recipe or create the file" && exit 1)
-
-images/python-linux-alma.qcow2:
-	@test -e $@ || (echo "missing $@ — place Linux python qcow2 here" && exit 1)
-
 images/hermit-loader-x86_64:
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64 -O $@
 
 images/hermit-loader-x86_64-fc:
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64-fc -O $@
+
+
+# -------------------------- images --------------------------
+#
+# Usage: $(call IMAGES,ID)
+#   ID         — workload slug (e.g. hello, network)
+define IMAGES
+
+# Per-workload variables (defined early; used throughout this macro expansion).
+$(eval HERMIT_$(1)_UHYVE := images/$(1)/target/x86_64-unknown-hermit/release/$(1))
+$(eval HERMIT_$(1)_PVH := images/$(1)-pvh/target/x86_64-unknown-hermit/release/$(1))
+$(eval LINUX_$(1)_ELF := images/$(1)/target/release/$(1))
+$(eval LINUX_$(1)_MUSL := images/$(1)/target/x86_64-unknown-linux-musl/release/$(1))
+$(eval LINUX_$(1)_MUSL_CH := images/$(1)-pvh/target/x86_64-unknown-linux-musl/release/$(1))
+
+
+# --- rust build recipes ---
+
+.PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-snapshot build-$(1)-hermit-pvh build-$(1)-hermit-pvh-ch \
+	build-$(1)-linux build-$(1)-linux-musl build-$(1)-linux-musl-ch
+
+build-$(1)-hermit-uhyve: ensure-rust-std-hermit
+	cd images/$(1) && cargo build --release --features uhyve --target x86_64-unknown-hermit
+
+build-$(1)-hermit-snapshot: ensure-rust-std-hermit
+	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
+
+build-$(1)-hermit-pvh: ensure-rust-std-hermit
+	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network,$(1)),pci-network,) --target x86_64-unknown-hermit -- -Crelocation-model=static
+
+build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
+	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network,$(1)),pci-network,cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
+
+build-$(1)-linux:
+	cd images/$(1) && cargo build --release
+
+build-$(1)-linux-musl: ensure-rust-musl
+	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
+
+build-$(1)-linux-musl-ch: ensure-rust-musl
+	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown,$(if $(filter network,$(1)),pci-network,cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-linux-musl
+
+$(HERMIT_$(1)_UHYVE): | build-$(1)-hermit-uhyve
+$(HERMIT_$(1)_PVH): | build-$(1)-hermit-pvh
+$(LINUX_$(1)_ELF): | build-$(1)-linux
+$(LINUX_$(1)_MUSL): | build-$(1)-linux-musl
+$(LINUX_$(1)_MUSL_CH): | build-$(1)-linux-musl-ch
+
+# --- qcow2 images ---
+
+images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/benchmark.service | build-$(1)-linux
+	cp $(ALMA_BASE_IMAGE) $$@
+	scripts/virt-customize.sh $$@ $(LINUX_$(1)_ELF) images/$(1)/benchmark.service
+
+images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service | build-$(1)-linux
+	cp $(ALMA_BASE_IMAGE) $$@
+	scripts/virt-customize.sh $$@ $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service
+
+images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
+	qemu-img convert -O raw $$< $$@
+
+images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL) | build-$(1)-linux-musl
+	stage=$$$$(mktemp -d) && \
+	  cp $(LINUX_$(1)_MUSL) $$$$stage/init && \
+	  (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
+	  rm -rf $$$$stage
+
+images/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH) | build-$(1)-linux-musl-ch
+	stage=$$$$(mktemp -d) && \
+	  cp $(LINUX_$(1)_MUSL_CH) $$$$stage/init && \
+	  (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
+	  rm -rf $$$$stage
+endef
+
+$(eval $(call IMAGES,hello))
+$(eval $(call IMAGES,network))
+
 
 # -------------------------- benchmarks --------------------------
 #
@@ -213,60 +194,60 @@ images/hermit-loader-x86_64-fc:
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 
 define BENCHMARK
-bench-$(1)-uhyve-hermit: $(UHYVE_BIN) images/$(2)-hermit $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-hermit: $(UHYVE_BIN) build-$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit \
+	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) images/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) build-$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit-snapshot \
+	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-qemu-hermit: images/$(2)-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-hermit: build-$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit \
+	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-qemu-microvm-hermit: images/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-hermit: build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform qemu-microvm-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit-pvh \
+	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-hermit: images/$(2)-hermit-pvh-cloud-hypervisor cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
+bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform cloud-hypervisor \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit-pvh-cloud-hypervisor \
+	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) images/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	cargo run --release -- run \
 	  --platform firecracker \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-hermit-pvh \
+	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-dir $(OUT_DIR) \
 	  $(5)
@@ -374,11 +355,6 @@ bench-all: bench-hello bench-network bench-python
 
 clean:
 	sudo scripts/create_tap.sh --delete
-	rm -rf images/hello-hermit \
-	 images/hello-hermit-snapshot \
-	 images/hello-hermit-pvh \
-	 images/hello-hermit-pvh-cloud-hypervisor \
-	 images/network-hermit \
-	 images/network-hermit-snapshot \
+	rm -rf \
 	 images/hermit-loader-x86_64 \
 	 images/hermit-loader-x86_64-fc

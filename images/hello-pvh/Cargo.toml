@@ -1,5 +1,5 @@
 [package]
-name = "hello-world-pvh"
+name = "hello"
 edition = "2024"
 
 [features]
