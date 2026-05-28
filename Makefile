@@ -275,6 +275,8 @@ bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --disk images/$(2)-linux-alma.qcow2 \
+	  --kernel $(ALMA_VMLINUZ) \
+	  --initramfs $(ALMA_INITRAMFS) \
 	  --out-file $(OUT_DIR)/$(1)__qemu-linux-alma.json \
 	  $(5)
 

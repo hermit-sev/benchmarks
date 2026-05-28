@@ -57,46 +57,31 @@ impl HypervisorBackend for QemuBackend {
                 if !matches!(self.profile, QemuProfile::DiskLinux) {
                     bail!("this QEMU platform does not support Linux disk images");
                 }
-                match kernel {
-                    None => {
-                        if !opts.kernel_args.is_empty() {
-                            bail!(
-                                "kernel arguments require --kernel for QEMU Linux disk boot \
-                                 (GRUB-boot from qcow2 is opaque to the harness)"
-                            );
-                        }
-                        spawn_linux_image(
-                            base_args,
-                            disk,
-                            &Transport::Pci,
-                            opts.capture_guest_output,
-                        )
-                    }
-                    Some(kernel) => {
-                        // vda4 matches the AlmaLinux 10 GenericCloud layout.
-                        let mut cmdline = String::from(
-                            "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay",
-                        );
-                        for token in setenv_tokens(&opts.kernel_args)? {
-                            cmdline.push(' ');
-                            cmdline.push_str(&token);
-                        }
-                        // Force NIC naming to `eth0` so the systemd service's
-                        // hardcoded `ip link set eth0 …` matches the real device.
-                        if opts.ip_addr.is_some() {
-                            cmdline.push_str(" net.ifnames=0");
-                        }
-                        args_append_args(&mut base_args, &cmdline);
-                        spawn_linux_image_direct(
-                            base_args,
-                            disk,
-                            kernel,
-                            initramfs.as_deref(),
-                            &Transport::Pci,
-                            opts.capture_guest_output,
-                        )
-                    }
+                let kernel = kernel
+                    .as_ref()
+                    .context("--kernel is required for QEMU Linux disk boot so we can pass arguments to the kernel")?;
+                // vda4 matches the AlmaLinux 10 GenericCloud layout.
+                let mut cmdline = String::from(
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay",
+                );
+                for token in setenv_tokens(&opts.kernel_args)? {
+                    cmdline.push(' ');
+                    cmdline.push_str(&token);
                 }
+                // Force NIC naming to `eth0` so the systemd service's
+                // hardcoded `ip link set eth0 …` matches the real device.
+                if opts.ip_addr.is_some() {
+                    cmdline.push_str(" net.ifnames=0");
+                }
+                args_append_args(&mut base_args, &cmdline);
+                spawn_linux_image_direct(
+                    base_args,
+                    disk,
+                    kernel,
+                    initramfs.as_deref(),
+                    &Transport::Pci,
+                    opts.capture_guest_output,
+                )
             }
             GuestImage::KernelAndInitrd { kernel, initramfs } => {
                 if !matches!(self.profile, QemuProfile::KernelAndInitrd) {
@@ -212,6 +197,7 @@ fn qemu_base_args(opts: &SpawnOpts, transport: &Transport) -> Vec<String> {
         "none".into(),
         "-serial".into(),
         "stdio".into(),
+        "-no-reboot".into(),
     ];
     if let Some(network) = &opts.network {
         args_append_network(&mut args, network, transport);
@@ -279,7 +265,7 @@ fn spawn_linux_image(
 ) -> Result<VmProcess> {
     args.push("-drive".into());
     args.push(format!(
-        "if=none,format=qcow2,file={},id=disk0",
+        "if=none,format=qcow2,readonly=on,file={},id=disk0",
         path_display(disk)
     ));
     args.push("-device".into());
