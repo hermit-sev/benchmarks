@@ -211,7 +211,7 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) build-$(2)-hermit-uhyve $(if $(4),ensure-t
 	  --iterations $(3) \
 	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(UHYVE_BIN) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(5)
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) build-$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
@@ -221,7 +221,7 @@ bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) build-$(2)-hermit-snapshot $(if $
 	  --iterations $(3) \
 	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(UHYVE_BIN) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
 	  $(5)
 
 bench-$(1)-qemu-hermit: build-$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
@@ -231,7 +231,7 @@ bench-$(1)-qemu-hermit: build-$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if
 	  --iterations $(3) \
 	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
 	  --loader images/hermit-loader-x86_64 \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
 	  $(5)
 
 bench-$(1)-qemu-microvm-hermit: build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
@@ -240,7 +240,7 @@ bench-$(1)-qemu-microvm-hermit: build-$(2)-hermit-pvh $(if $(4),ensure-tap-devic
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
 	  $(5)
 
 bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
@@ -249,7 +249,7 @@ bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-st
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-hermit.json \
 	  $(5)
 
 bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
@@ -259,7 +259,7 @@ bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) build-$(2)-hermit-pvh $(if $(4
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
 
 bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
@@ -268,7 +268,7 @@ bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --disk images/$(2)-linux-alma.qcow2 \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__qemu-linux-alma.json \
 	  $(5)
 
 bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
@@ -280,7 +280,7 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-fir
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma.json \
 	  $(5)
 
 bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
@@ -291,7 +291,7 @@ bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linu
 	  --disk images/$(2)-linux-alma.qcow2 \
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-alma.json \
 	  $(5)
 
 bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
@@ -301,7 +301,7 @@ bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img imag
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinuz \
 	  --initramfs images/$(2)-linux-minimal-initrd.img \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
 
 bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
@@ -312,7 +312,7 @@ bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img image
 	  --kernel images/linux-kernel/vmlinux \
 	  --initramfs images/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
 bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
@@ -322,7 +322,7 @@ bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-clou
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinux-pvh \
 	  --initramfs images/$(2)-linux-minimal-initrd-cloud-hypervisor.img \
-	  --out-dir $(OUT_DIR) \
+	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-minimal.json \
 	  $(5)
 
 bench-$(1)-hermit: \

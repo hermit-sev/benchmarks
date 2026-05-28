@@ -31,7 +31,7 @@ pub struct RunArgs {
     pub iterations: usize,
 
     #[arg(long)]
-    pub out_dir: PathBuf,
+    pub out_file: PathBuf,
 
     #[arg(long)]
     pub hermit_image: Option<PathBuf>,
@@ -66,7 +66,6 @@ pub struct BenchArgs {
     pub platform: String,
     pub benchmark: BenchmarkKind,
     pub iterations: usize,
-    pub out_dir: PathBuf,
     pub hermit_image: Option<PathBuf>,
     pub loader: Option<PathBuf>,
     pub disk: Option<PathBuf>,
@@ -82,7 +81,6 @@ impl BenchArgs {
             platform: run.platform.clone(),
             benchmark: run.benchmark,
             iterations: run.iterations,
-            out_dir: run.out_dir.clone(),
             hermit_image: run.hermit_image.clone(),
             loader: run.loader.clone(),
             disk: run.disk.clone(),

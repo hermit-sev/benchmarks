@@ -4,12 +4,13 @@ mod criterion_runner;
 mod hypervisor;
 mod result;
 
+use std::path::{Path, PathBuf};
+
 use anyhow::Context;
 use clap::Parser;
 
 use cli::BenchArgs;
 use cli::{Cli, Command};
-use result::BenchmarkResult;
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -17,17 +18,13 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Command::Run(args) => {
             let requested_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
+            let multi_concurrency = requested_values.len() > 1;
 
             for &n in &requested_values {
                 let bench_args = BenchArgs::from_run_args(&args, n);
                 let benchmark_result = benchmarks::run(&bench_args)?;
 
-                let path = BenchmarkResult::default_output_path(
-                    &bench_args.out_dir,
-                    &benchmark_result.benchmark,
-                    &benchmark_result.platform,
-                    benchmark_result.concurrency,
-                );
+                let path = output_path(&args.out_file, n, multi_concurrency);
                 benchmark_result
                     .export(&path)
                     .with_context(|| format!("export results to {}", path.display()))?;
@@ -37,4 +34,18 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn output_path(base: &Path, concurrency: usize, multi_concurrency: bool) -> PathBuf {
+    if !multi_concurrency {
+        return base.to_path_buf();
+    }
+
+    let parent = base.parent().unwrap_or_else(|| Path::new("."));
+    let stem = base
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("out");
+    let ext = base.extension().and_then(|s| s.to_str()).unwrap_or("json");
+    parent.join(format!("{stem}__n{concurrency}.{ext}"))
 }

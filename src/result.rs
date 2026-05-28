@@ -64,22 +64,7 @@ impl BenchmarkResult {
         let json = serde_json::to_string_pretty(self).context("serialize benchmark result")?;
         fs::write(path, json).with_context(|| format!("write {}", path.display()))?;
 
-        let csv_path = path.with_extension("csv");
-        write_tidy_csv(self, &csv_path)?;
-
         Ok(())
-    }
-
-    pub fn default_output_path(
-        out_dir: &Path,
-        benchmark: &str,
-        platform: &str,
-        concurrency: Option<usize>,
-    ) -> std::path::PathBuf {
-        match concurrency {
-            Some(n) => out_dir.join(format!("{benchmark}__{platform}__n{n}.json")),
-            None => out_dir.join(format!("{benchmark}__{platform}.json")),
-        }
     }
 }
 
@@ -116,26 +101,4 @@ mod tests {
         assert!((r.mean - 2.0).abs() < f64::EPSILON);
         assert!(r.stddev > 0.0);
     }
-}
-
-fn write_tidy_csv(result: &BenchmarkResult, path: &Path) -> anyhow::Result<()> {
-    let mut lines = vec!["benchmark,platform,sample_index,value".to_string()];
-    if let Some(n) = result.concurrency {
-        lines[0] = "benchmark,platform,concurrency,sample_index,value".to_string();
-        for (i, value) in result.samples.iter().enumerate() {
-            lines.push(format!(
-                "{},{},{},{i},{value}",
-                result.benchmark, result.platform, n
-            ));
-        }
-    } else {
-        for (i, value) in result.samples.iter().enumerate() {
-            lines.push(format!(
-                "{},{},{i},{value}",
-                result.benchmark, result.platform
-            ));
-        }
-    }
-    fs::write(path, lines.join("\n")).with_context(|| format!("write {}", path.display()))?;
-    Ok(())
 }
