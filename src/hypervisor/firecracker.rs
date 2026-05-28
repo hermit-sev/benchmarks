@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    minimal_linux_boot_args, linux_setenv_tokens, GuestImage, HypervisorBackend, SpawnOpts,
+    linux_setenv_tokens, minimal_linux_boot_args, GuestImage, HypervisorBackend, SpawnOpts,
     VmProcess,
 };
 
@@ -77,11 +77,14 @@ impl FirecrackerBackend {
 
         let network_interfaces = if let Some(network) = &opts.network {
             match network {
-                NetworkConfig::Tap { name } => Some(vec![NetworkInterface {
-                    iface_id: name.clone(),
-                    host_dev_name: name.clone(),
-                    guest_mac: Some("1a:fb:57:b2:46:83".to_string()),
-                }]),
+                NetworkConfig::Tap { name } => {
+                    let guest_mac = tap_mac(name)?;
+                    Some(vec![NetworkInterface {
+                        iface_id: name.clone(),
+                        host_dev_name: name.clone(),
+                        guest_mac: Some(guest_mac),
+                    }])
+                }
             }
         } else {
             None
@@ -190,4 +193,17 @@ struct NetworkInterface {
     iface_id: String,
     host_dev_name: String,
     guest_mac: Option<String>,
+}
+
+/// Read the host-side MAC of a pre-created TAP device.
+fn tap_mac(tap_name: &str) -> Result<String> {
+    let path = format!("/sys/class/net/{tap_name}/address");
+    let mac = fs::read_to_string(&path)
+        .with_context(|| format!("read MAC address from {path}"))?
+        .trim()
+        .to_owned();
+    if mac.len() != 17 || mac.as_bytes().iter().filter(|&&b| b == b':').count() != 5 {
+        bail!("invalid MAC address for {tap_name}: {mac:?}");
+    }
+    Ok(mac)
 }
