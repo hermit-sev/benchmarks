@@ -28,6 +28,8 @@ ALMA_VMLINUZ := images/linux-alma-extracted/vmlinuz
 ALMA_VMLINUX := images/linux-alma-extracted/vmlinux
 ALMA_INITRAMFS := images/linux-alma-extracted/initramfs.img
 
+.DELETE_ON_ERROR:
+
 .PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl ensure-rust-std-hermit \
 	$(UHYVE_BIN) cloud-hypervisor-static
 
@@ -158,15 +160,21 @@ $(LINUX_$(1)_MUSL_CH): | build-$(1)-linux-musl-ch
 # --- qcow2 images ---
 
 images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/benchmark.service | build-$(1)-linux
-	cp $(ALMA_BASE_IMAGE) $$@
-	scripts/virt-customize.sh $$@ $(LINUX_$(1)_ELF) images/$(1)/benchmark.service
+	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
+	  cp $(ALMA_BASE_IMAGE) "$$tmp" && \
+	  scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
+	  mv -f "$$tmp" "$$@"
 
 images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service | build-$(1)-linux
-	cp $(ALMA_BASE_IMAGE) $$@
-	scripts/virt-customize.sh $$@ $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service
+	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
+	  cp $(ALMA_BASE_IMAGE) "$$tmp" && \
+	  scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
+	  mv -f "$$tmp" "$$@"
 
 images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
-	qemu-img convert -O raw $$< $$@
+	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
+	  qemu-img convert -O raw "$$<" "$$tmp" && \
+	  mv -f "$$tmp" "$$@"
 
 images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL) | build-$(1)-linux-musl
 	stage=$$$$(mktemp -d) && \
