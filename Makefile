@@ -382,14 +382,14 @@ $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
-bench-network-send-all: bench-network-send-hermit bench-network-send-linux-alma
-bench-network-receive-all: bench-network-receive-hermit bench-network-receive-linux-alma
-bench-network: bench-network-send-all bench-network-receive-all
-bench-nw-boot-all: bench-nw-boot-hermit bench-nw-boot-linux-alma
+bench-network-send: bench-network-send-hermit bench-network-send-linux-alma
+bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma
+bench-network: bench-network-send bench-network-receive
+bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 
-bench-all: bench-hello bench-network bench-nw-boot-all bench-scaling
+bench-all: bench-hello bench-network bench-nw-boot bench-scaling
 
 clean:
 	sudo scripts/create_tap.sh --delete
