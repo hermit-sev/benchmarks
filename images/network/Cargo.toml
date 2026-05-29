@@ -6,8 +6,14 @@ edition = "2024"
 default = []
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve"]
+libc-debug-exit-shutdown = ["dep:libc"]
+minimal_linux = ["dep:minimal-linux-setup"]
 # Don't use in this project. It is for the pvh sibling only
 cloud-hypervisor = []
+
+[dependencies]
+libc = { version = "0.2", optional = true }
+minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg" , default-features=false, features=["tcp", "virtio-net", "pci"]}

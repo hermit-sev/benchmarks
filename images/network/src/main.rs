@@ -104,20 +104,41 @@ fn receive_bench() -> Result<(), Error> {
 }
 
 fn main() {
+    #[cfg(feature = "minimal_linux")]
+    minimal_linux_setup::prepare().expect("minimal linux setup failed");
+
     #[cfg(feature = "snapshot")]
     unsafe {
         sys_snapshot(std::ptr::null_mut(), 0);
     }
-    let args: Vec<String> = env::args().collect();
+
+    let args: Vec<String> = {
+        #[cfg(feature = "minimal_linux")]
+        {
+            minimal_linux_setup::args()
+        }
+        #[cfg(not(feature = "minimal_linux"))]
+        {
+            env::args().collect()
+        }
+    };
     println!("args: {args:?}");
-    let testname = &args[1].split('=').collect::<Vec<_>>()[1];
-    let test_argument = &args[2].split('=').collect::<Vec<_>>()[1];
+    let testname = args
+        .iter()
+        .find_map(|a| a.strip_prefix("testname="))
+        .expect("testname= missing")
+        .to_string();
+    let test_argument = args
+        .iter()
+        .find_map(|a| a.strip_prefix("test_argument="))
+        .expect("test_argument= missing")
+        .to_string();
 
     println!("Network Test - {testname}");
 
-    match *testname {
+    match testname.as_str() {
         "receive_bench" => receive_bench(),
-        "send_bench" => send_bench(test_argument),
+        "send_bench" => send_bench(&test_argument),
         _ => panic!("test {testname} not found"),
     }
     .unwrap();

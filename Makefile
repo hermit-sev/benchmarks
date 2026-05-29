@@ -63,7 +63,12 @@ images/linux-kernel/linux-7.0.9:
 images/linux-kernel/vmlinuz images/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
-	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD
+	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config \
+	  -e CONFIG_BLK_DEV_INITRD \
+	  -e CONFIG_X86_MPPARSE \
+	  --set-val CONFIG_VIRTIO_MMIO y \
+	  --set-val CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES y \
+	  --set-val CONFIG_VIRTIO_NET y
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) -j$(KERNEL_JOBS)
 	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage images/linux-kernel/vmlinuz
@@ -117,6 +122,8 @@ images/hermit-loader-x86_64-fc:
 #
 # Usage: $(call IMAGES,ID)
 #   ID         — workload slug (e.g. hello, network)
+comma := ,
+
 define IMAGES
 
 # Per-workload variables (defined early; used throughout this macro expansion).
@@ -148,10 +155,10 @@ build-$(1)-linux:
 	cd images/$(1) && cargo build --release
 
 build-$(1)-linux-musl: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown --target x86_64-unknown-linux-musl
+	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 build-$(1)-linux-musl-ch: ensure-rust-musl
-	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown,$(if $(filter network,$(1)),pci-network,cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-linux-musl
+	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(if $(filter network,$(1)),$(comma)pci-network,$(comma)cloud-hypervisor) --target x86_64-unknown-linux-musl
 
 $(HERMIT_$(1)_UHYVE): | build-$(1)-hermit-uhyve
 $(HERMIT_$(1)_PVH): | build-$(1)-hermit-pvh

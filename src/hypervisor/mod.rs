@@ -186,6 +186,7 @@ pub(crate) fn minimal_linux_boot_args(opts: &SpawnOpts) -> String {
     let mut args = vec![BASE.to_string()];
     if let Some(ip) = &opts.ip_addr {
         args.push(format!("ARG1={ip}"));
+        args.push("net.ifnames=0".into());
     }
     args.extend(
         opts.kernel_args

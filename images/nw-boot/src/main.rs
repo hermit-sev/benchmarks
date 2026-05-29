@@ -1,4 +1,3 @@
-use std::env;
 use std::io::Write;
 use std::net::TcpStream;
 
@@ -43,6 +42,9 @@ fn send_once(dest: &str) {
 }
 
 fn main() {
+    #[cfg(feature = "minimal_linux")]
+    minimal_linux_setup::prepare().expect("minimal linux setup failed");
+
     let dest = {
         #[cfg(feature = "snapshot")]
         {
@@ -56,10 +58,16 @@ fn main() {
                 .unwrap()
         }
         #[cfg(not(feature = "snapshot"))]
-        env::args()
-            .skip(1)
-            .find_map(|a| a.strip_prefix("dest=").map(str::to_string))
-            .unwrap_or_else(|| DEFAULT_DEST.to_string())
+        {
+            #[cfg(feature = "minimal_linux")]
+            let args: Vec<String> =  minimal_linux_setup::args() ;
+            #[cfg(not(feature = "minimal_linux"))]
+            let args: Vec<String> =  std::env::args().skip(1).collect() ;
+            args.iter()
+                .find_map(|a| a.strip_prefix("dest="))
+                .map(str::to_string)
+                .unwrap_or_else(|| DEFAULT_DEST.to_string())
+        }
     };
 
     send_once(&dest);

@@ -1,0 +1,6 @@
+[package]
+name = "minimal-linux-setup"
+edition = "2024"
+
+[dependencies]
+libc = "0.2"

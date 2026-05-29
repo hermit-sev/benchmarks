@@ -117,8 +117,14 @@ impl QemuMicrovmBackend {
         let mut base_args = qemu_base_args(opts, &Transport::Mmio);
         base_args.push("-M".into());
         base_args.push(
-            "microvm,x-option-roms=off,pit=off,pic=off,rtc=on,auto-kernel-cmdline=off,acpi=off"
-                .into(),
+            match &opts.guest {
+                GuestImage::HermitImage(_) => {
+                    "microvm,x-option-roms=off,pit=off,pic=off,rtc=on,auto-kernel-cmdline=off,acpi=off"
+                }
+                GuestImage::LinuxImage { .. } | GuestImage::KernelAndInitrd { .. } => {
+                    "microvm,x-option-roms=off,pit=off,pic=off,rtc=on,acpi=off"
+                }
+            }.into()
         );
         base_args.push("-nodefaults".into());
         base_args

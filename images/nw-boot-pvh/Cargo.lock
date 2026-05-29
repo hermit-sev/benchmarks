@@ -61,11 +61,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
+name = "minimal-linux-setup"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "nw-boot"
 version = "0.0.0"
 dependencies = [
  "hermit",
  "libc",
+ "minimal-linux-setup",
  "x86_64",
 ]
 

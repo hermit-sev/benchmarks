@@ -6,10 +6,12 @@ edition = "2024"
 default = []
 cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
 libc-debug-exit-shutdown = ["dep:libc"]
+minimal_linux = ["dep:minimal-linux-setup"]
 pci-network = ["hermit/pci", "hermit/msix"]
 
 [dependencies]
 libc = { version = "0.2", optional = true }
+minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "pvh", default-features = false, features = ["tcp", "virtio-net"] }
