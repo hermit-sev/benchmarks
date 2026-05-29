@@ -99,7 +99,7 @@ $(ALMA_BASE_IMAGE):
 
 images/linux-alma-extracted/vmlinuz images/linux-alma-extracted/initramfs.img &: images/hello-linux-alma.qcow2
 	@mkdir -p images/linux-alma-extracted
-	virt-get-kernel -a $< -o images/linux-alma-extracted
+	sudo virt-get-kernel -a $< -o images/linux-alma-extracted
 	mv images/linux-alma-extracted/vmlinuz-* images/linux-alma-extracted/vmlinuz
 	mv images/linux-alma-extracted/initramfs-*.img images/linux-alma-extracted/initramfs.img
 
