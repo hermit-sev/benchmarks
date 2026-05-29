@@ -150,11 +150,13 @@ build-$(1)-hermit-uhyve: ensure-rust-std-hermit
 build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
 
+# MMIO virtio (qemu-microvm); do not enable pci-network here.
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
-	cd images/$(1)-pvh && cargo rustc --release $(if $(filter network,$(1)),--features pci-network,) --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd images/$(1)-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
 
+# PCI virtio (cloud-hypervisor, firecracker); network workloads need both pci and CH boot support.
 build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
-	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network,$(1)),pci-network,cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network nw-boot,$(1)),pci-network$(comma)cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
 
 build-$(1)-linux:
 	cd images/$(1) && cargo build --release
@@ -163,7 +165,7 @@ build-$(1)-linux-musl: ensure-rust-musl
 	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 build-$(1)-linux-musl-ch: ensure-rust-musl
-	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(if $(filter network,$(1)),$(comma)pci-network,$(comma)cloud-hypervisor) --target x86_64-unknown-linux-musl
+	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(comma)cloud-hypervisor --target x86_64-unknown-linux-musl
 
 $(HERMIT_$(1)_UHYVE): | build-$(1)-hermit-uhyve
 $(HERMIT_$(1)_PVH): | build-$(1)-hermit-pvh
@@ -277,7 +279,7 @@ bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-st
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-hermit.json \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),build-$(2)-hermit-pvh-ch,build-$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform firecracker-hermit \
