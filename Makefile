@@ -391,10 +391,10 @@ $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCA
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
-bench-network-send: bench-network-send-hermit bench-network-send-linux-alma
-bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma
+bench-network-send: bench-network-send-hermit bench-network-send-linux-alma bench-network-send-linux-minimal
+bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma bench-network-receive-linux-minimal
 bench-network: bench-network-send bench-network-receive
-bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma
+bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux-minimal
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
