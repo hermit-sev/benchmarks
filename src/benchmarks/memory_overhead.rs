@@ -1,17 +1,13 @@
 use anyhow::{Context, Result};
-use std::time::Duration;
-use std::{fs, thread};
-use std::io::{BufRead, BufReader};
-use std::net::{SocketAddr, TcpListener};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
 use super::Benchmark;
-
-const LISTEN_PORT: u16 = 8008;
 
 pub struct MemoryOverhead;
 
@@ -28,7 +24,7 @@ impl Benchmark for MemoryOverhead {
         let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&args.platform, None);
-        let samples = criterion_runner::measure_values(&name, args.iterations, || {
+        let samples = criterion_runner::measure_memory(&name, args.iterations, || {
             one_iteration(backend.as_ref(), &opts)
         })?;
 
@@ -45,35 +41,52 @@ impl Benchmark for MemoryOverhead {
 fn one_iteration(
     backend: &dyn crate::hypervisor::HypervisorBackend,
     opts: &crate::hypervisor::SpawnOpts,
-) -> Result<f64> {
-    // let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
-        // .context("bind TCP listener for memory_overhead")?;
-
-    let vm = backend.spawn_guest(opts)?;
+) -> Result<u64> {
+    let mut vm = backend.spawn_guest(opts)?;
     let pid = vm
         .pid()
         .context("memory_overhead requires a process-based hypervisor")?;
 
-    // let (stream, _) = listener.accept().context("wait for guest ready")?;
-    // let mut reader = BufReader::new(stream);
-    // let mut line = String::new();
-    // let _ = reader.read_line(&mut line);
-    thread::sleep(Duration::new(5,0));
-    let total_memory = guest_vsz_bytes(pid)?;
-    let vm_memory = opts.memory_mb as f64;
-    let bytes = total_memory - vm_memory;
-    drop(vm);
-    Ok(bytes)
+    let mut memory_vals = Vec::new();
+    while !vm.is_finished()? {
+        if let Ok(bytes) = guest_vsz_bytes(pid) {
+            memory_vals.push(bytes);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    if memory_vals.is_empty() {
+        return Err(anyhow::anyhow!("guest_vsz_bytes didn't return a valid value"));
+    }
+
+    let max_bytes = memory_vals.iter().max().unwrap() - (opts.memory_mb as u64 * 1024 * 1024);
+    vm.wait()?;
+    Ok(max_bytes)
 }
 
-fn guest_vsz_bytes(pid: u32) -> Result<f64> {
+/// Returns the virtual memory size of the guest in bytes.
+fn guest_vsz_bytes(pid: u32) -> Result<u64> {
     let args = vec![
         "--no-header".into(),
-        "-o".into(), "vsz".into(),
+        "-o".into(),
+        "vsz".into(),
         format!("{}", pid),
     ];
-    let output = Command::new("ps").args(&args).stdout(Stdio::piped()).spawn().unwrap().wait_with_output().unwrap().stdout;
-    let status = String::from_utf8(output).unwrap().trim().to_string().parse::<f64>().unwrap();
-    return Ok(status*1024.0);
-
+    let output = Command::new("ps")
+        .args(&args)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap()
+        .wait_with_output()
+        .unwrap()
+        .stdout;
+    let status = String::from_utf8(output)
+        .unwrap()
+        .trim()
+        .to_string()
+        .parse::<u64>()
+        .unwrap();
+    if status == 0 {
+        return Err(anyhow::anyhow!("ps didn't return a valid value"));
+    }
+    return Ok(status * 1024);
 }

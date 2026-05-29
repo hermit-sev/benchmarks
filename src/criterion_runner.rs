@@ -67,6 +67,66 @@ impl ValueFormatter for ThroughputFormatter {
     }
 }
 
+/// Criterion measurement for memory samples in bytes.
+#[derive(Default, Clone, Copy)]
+pub struct MemoryMeasurement;
+
+impl Measurement for MemoryMeasurement {
+    type Intermediate = ();
+    type Value = u64;
+
+    fn start(&self) -> Self::Intermediate {}
+
+    fn end(&self, _i: Self::Intermediate) -> Self::Value {
+        unreachable!("This measurement uses iter_custom")
+    }
+
+    fn add(&self, v1: &Self::Value, v2: &Self::Value) -> Self::Value {
+        *v1 + *v2
+    }
+
+    fn zero(&self) -> Self::Value {
+        0
+    }
+
+    fn to_f64(&self, value: &Self::Value) -> f64 {
+        *value as f64
+    }
+
+    fn formatter(&self) -> &dyn ValueFormatter {
+        &MemoryFormatter
+    }
+}
+
+struct MemoryFormatter;
+
+impl ValueFormatter for MemoryFormatter {
+    fn scale_values(&self, typical_value: f64, values: &mut [f64]) -> &'static str {
+        let (factor, unitstr) = match typical_value {
+            v if v < 0.0 => unreachable!("Negative memory size???"),
+            v if v < 1024.0 => (1.0, "B"),
+            v if v < 1024.0 * 1024.0 => (1024.0, "KiB"),
+            v if v < 1024.0 * 1024.0 * 1024.0 => (1024.0 * 1024.0, "MiB"),
+            _ => (1024.0 * 1024.0 * 1024.0, "GiB"),
+        };
+        values.iter_mut().for_each(|v| *v /= factor);
+        unitstr
+    }
+
+    fn scale_throughputs(
+        &self,
+        _typical_value: f64,
+        _throughput: &criterion::Throughput,
+        _throughputs: &mut [f64],
+    ) -> &'static str {
+        "B"
+    }
+
+    fn scale_for_machines(&self, _values: &mut [f64]) -> &'static str {
+        "B"
+    }
+}
+
 fn test_run_enabled() -> bool {
     env::var_os("TEST_RUN").is_some_and(|v| !v.is_empty())
 }
@@ -182,26 +242,50 @@ where
     )
 }
 
-/// Runs a benchmark with Criterion and collects one numeric sample per iteration.
+/// Runs a memory benchmark with Criterion and collects one sample per iteration.
 ///
-/// Use this when the sample is not a duration (for example guest RSS in bytes).
-pub fn measure_values<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
+/// Each sample is a size in bytes.
+pub fn measure_memory<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
 where
-    F: FnMut() -> Result<f64> + Send,
+    F: FnMut() -> Result<u64> + Send,
 {
-    measure_samples(
-        name,
-        iterations,
-        |v| format!("value={v}"),
-        || {
-            let start = std::time::Instant::now();
-            let value = one_iter()?;
-            Ok(IterSample {
-                value,
-                elapsed: start.elapsed(),
-            })
-        },
-    )
+    if test_run_enabled() {
+        return test_run_once(
+            name,
+            |v| format_memory_sample(v as u64),
+            || one_iter().map(|v| v as f64),
+        );
+    }
+
+    let mut samples = Vec::with_capacity(iterations);
+    let mut criterion = Criterion::default()
+        .with_measurement(MemoryMeasurement)
+        .sample_size(iterations)
+        .without_plots();
+
+    criterion.bench_function(name, |bencher| {
+        bencher.iter_custom(|iters| {
+            let mut last = 0u64;
+            for _ in 0..iters {
+                last = one_iter().unwrap_or_else(|e| panic!("benchmark iteration failed: {e:#}"));
+            }
+            samples.push(last as f64);
+            last
+        });
+    });
+
+    Ok(samples)
+}
+
+fn format_memory_sample(bytes: u64) -> String {
+    let bytes = bytes as f64;
+    let (factor, unit) = match bytes {
+        v if v < 1024.0 => (1.0, "B"),
+        v if v < 1024.0 * 1024.0 => (1024.0, "KiB"),
+        v if v < 1024.0 * 1024.0 * 1024.0 => (1024.0 * 1024.0, "MiB"),
+        _ => (1024.0 * 1024.0 * 1024.0, "GiB"),
+    };
+    format!("{:.2} {unit}", bytes / factor)
 }
 
 /// Runs a throughput benchmark with Criterion and collects one sample per iteration.

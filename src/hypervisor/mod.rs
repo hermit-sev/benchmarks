@@ -159,14 +159,14 @@ impl VmProcess {
         result
     }
 
-    pub fn kill(self) -> Result<()> {
+    /// Returns whether the guest has exited (non-blocking).
+    pub fn is_finished(&mut self) -> Result<bool> {
         match self {
-            VmProcess::Process(child) => {
-                let pid = child.id();
-                untrack_guest_pid(pid);
-                kill_pid(pid)
-            }
-            VmProcess::Thread(_) => bail!("cannot kill in-process guest (uhyve-snapshot)"),
+            VmProcess::Process(child) => match child.try_wait().context("poll guest process")? {
+                Some(_) => Ok(true),
+                None => Ok(false),
+            },
+            VmProcess::Thread(handle) => Ok(handle.is_finished()),
         }
     }
 

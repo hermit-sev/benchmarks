@@ -1,8 +1,8 @@
 #[cfg(target_os = "hermit")]
 use hermit as _;
 
+use std::thread;
 use std::time::Duration;
-use std::{fs, thread};
 
 #[cfg(all(feature = "cloud-hypervisor", target_arch = "x86_64"))]
 use x86_64::instructions::port::Port;
@@ -39,7 +39,7 @@ fn main() {
     }
 
     println!("Hello world!");
-    thread::sleep(Duration::new(10,0));
+    thread::sleep(Duration::from_secs(3));
 
     #[cfg(feature = "libc-debug-exit-shutdown")]
     power_off();
