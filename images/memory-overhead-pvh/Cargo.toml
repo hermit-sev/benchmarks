@@ -1,0 +1,19 @@
+[package]
+name = "memory-overhead-pvh"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = []
+cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
+libc-debug-exit-shutdown = ["dep:libc"]
+
+[dependencies]
+libc = { version = "0.2", optional = true }
+
+[target.'cfg(target_os = "hermit")'.dependencies]
+hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "pvh" , default-features=false }
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+x86_64 = { version = "0.15", default-features = false, features = ["instructions"], optional = true }
+

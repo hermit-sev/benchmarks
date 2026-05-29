@@ -73,6 +73,7 @@ pub enum BenchmarkKind {
     #[value(name = "python")]
     PythonRoundtrip,
     Scaling,
+    #[value(name = "memory-overhead")]
     MemoryOverhead,
     #[value(name = "network-receive")]
     NetworkThroughputReceive,

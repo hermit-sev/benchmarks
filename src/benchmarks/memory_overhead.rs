@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
-use std::fs;
+use std::time::Duration;
+use std::{fs, thread};
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener};
+use std::process::{Command, Stdio};
 
 use crate::cli::BenchArgs;
 use crate::criterion_runner;
@@ -44,37 +46,34 @@ fn one_iteration(
     backend: &dyn crate::hypervisor::HypervisorBackend,
     opts: &crate::hypervisor::SpawnOpts,
 ) -> Result<f64> {
-    let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
-        .context("bind TCP listener for memory_overhead")?;
+    // let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
+        // .context("bind TCP listener for memory_overhead")?;
 
     let vm = backend.spawn_guest(opts)?;
     let pid = vm
         .pid()
         .context("memory_overhead requires a process-based hypervisor")?;
 
-    let (stream, _) = listener.accept().context("wait for guest ready")?;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    let _ = reader.read_line(&mut line);
-
-    let bytes = guest_rss_bytes(pid)?;
+    // let (stream, _) = listener.accept().context("wait for guest ready")?;
+    // let mut reader = BufReader::new(stream);
+    // let mut line = String::new();
+    // let _ = reader.read_line(&mut line);
+    thread::sleep(Duration::new(5,0));
+    let total_memory = guest_vsz_bytes(pid)?;
+    let vm_memory = opts.memory_mb as f64;
+    let bytes = total_memory - vm_memory;
     drop(vm);
     Ok(bytes)
 }
 
-fn guest_rss_bytes(pid: u32) -> Result<f64> {
-    let status = fs::read_to_string(format!("/proc/{pid}/status"))
-        .with_context(|| format!("read /proc/{pid}/status"))?;
-    for line in status.lines() {
-        if let Some(rest) = line.strip_prefix("VmRSS:") {
-            let kb = rest
-                .split_whitespace()
-                .next()
-                .context("parse VmRSS")?
-                .parse::<f64>()
-                .context("parse VmRSS value")?;
-            return Ok(kb * 1024.0);
-        }
-    }
-    anyhow::bail!("VmRSS not found in /proc/{pid}/status");
+fn guest_vsz_bytes(pid: u32) -> Result<f64> {
+    let args = vec![
+        "--no-header".into(),
+        "-o".into(), "vsz".into(),
+        format!("{}", pid),
+    ];
+    let output = Command::new("ps").args(&args).stdout(Stdio::piped()).spawn().unwrap().wait_with_output().unwrap().stdout;
+    let status = String::from_utf8(output).unwrap().trim().to_string().parse::<f64>().unwrap();
+    return Ok(status*1024.0);
+
 }

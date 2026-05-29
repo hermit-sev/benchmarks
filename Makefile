@@ -11,6 +11,7 @@ NETWORK_ITERATIONS ?= 10
 NW_BOOT_ITERATIONS ?= 10
 SCALING_ITERATIONS ?= 10
 SCALING_CONCURRENCIES ?= 1,10,100,1000
+OVERHEAD_ITERATIONS ?= 10
 OUT_DIR ?= results
 
 # Set SUDO=1 (or any non-empty value) to prefix privileged commands with sudo.
@@ -211,6 +212,7 @@ $(eval $(call IMAGES,hello))
 $(eval $(call IMAGES,network))
 $(eval $(call IMAGES,scaling))
 $(eval $(call IMAGES,nw-boot))
+$(eval $(call IMAGES,memory-overhead))
 
 
 # -------------------------- benchmarks --------------------------
@@ -384,6 +386,7 @@ $(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,))
 $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,))
 $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),))
+$(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
 bench-network-send: bench-network-send-hermit bench-network-send-linux-alma
@@ -392,6 +395,7 @@ bench-network: bench-network-send bench-network-receive
 bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
+bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
 
 bench-all: bench-hello bench-network bench-nw-boot bench-scaling
 
