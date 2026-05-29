@@ -264,7 +264,7 @@ bench-$(1)-qemu-microvm-hermit: build-$(2)-hermit-pvh $(if $(4),ensure-tap-devic
 bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform cloud-hypervisor \
+	  --platform cloud-hypervisor-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
@@ -274,7 +274,7 @@ bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-st
 bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform firecracker \
+	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
@@ -297,7 +297,7 @@ bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_
 bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform firecracker \
+	  --platform firecracker-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --disk images/$(2)-linux-alma-firecracker.raw \
@@ -310,7 +310,7 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-fir
 bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform cloud-hypervisor \
+	  --platform cloud-hypervisor-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --disk images/$(2)-linux-alma.qcow2 \
@@ -333,7 +333,7 @@ bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img imag
 bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform firecracker \
+	  --platform firecracker-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinux \
@@ -345,7 +345,7 @@ bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img image
 bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
-	  --platform cloud-hypervisor \
+	  --platform cloud-hypervisor-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinux-pvh \

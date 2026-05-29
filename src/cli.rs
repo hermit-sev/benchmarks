@@ -123,7 +123,7 @@ impl BenchArgs {
             if !loader_used {
                 eprintln!(
                     "warning: --loader is ignored for platform `{}` (only used with qemu-hermit and --hermit-image)",
-                    platform.slug(),
+                    self.platform,
                 );
             }
         }

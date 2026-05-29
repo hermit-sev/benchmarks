@@ -48,7 +48,7 @@ impl Benchmark for NetworkThroughputReceive {
             name: "tap11".to_string(),
         });
 
-        let name = Self::criterion_name(&platform, None);
+        let name = Self::criterion_name(&args.platform, None);
 
         let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
             let mut opts = opts.clone();
@@ -57,7 +57,7 @@ impl Benchmark for NetworkThroughputReceive {
         })?;
 
         Ok(Self::into_result(
-            platform,
+            args.platform.clone(),
             "bits/s",
             args.iterations,
             samples,
@@ -98,7 +98,7 @@ impl Benchmark for NetworkThroughputSend {
             name: "tap11".to_string(),
         });
 
-        let name = Self::criterion_name(&platform, None);
+        let name = Self::criterion_name(&args.platform, None);
 
         let samples = criterion_runner::measure_throughput(&name, args.iterations, || {
             let mut opts = opts.clone();
@@ -107,7 +107,7 @@ impl Benchmark for NetworkThroughputSend {
         })?;
 
         Ok(Self::into_result(
-            platform,
+            args.platform.clone(),
             "bits/s",
             args.iterations,
             samples,

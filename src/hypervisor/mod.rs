@@ -81,26 +81,12 @@ impl Platform {
             "qemu-minimal-linux" => Ok(Self::QemuMinimalLinux),
             "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
-            "firecracker" => Ok(Self::Firecracker),
-            "cloud-hypervisor" => Ok(Self::CloudHypervisor),
+            "firecracker" | "firecracker-hermit" | "firecracker-linux-alma"
+            | "firecracker-linux-minimal" => Ok(Self::Firecracker),
+            "cloud-hypervisor" | "cloud-hypervisor-hermit" | "cloud-hypervisor-linux-alma"
+            | "cloud-hypervisor-linux-minimal" => Ok(Self::CloudHypervisor),
             "libkrun-alma-linux" => Ok(Self::LibkrunAlmaLinux),
             other => bail!("unknown platform: {other}"),
-        }
-    }
-
-    pub fn slug(self) -> &'static str {
-        match self {
-            Self::UhyveHermit => "uhyve-hermit",
-            Self::UhyveSnapshotHermit => "uhyve-snapshot-hermit",
-            Self::QemuHermit => "qemu-hermit",
-            Self::QemuDiskLinux => "qemu-disk-linux",
-            Self::QemuMicrovmDiskLinux => "qemu-microvm-disk-linux",
-            Self::QemuMinimalLinux => "qemu-minimal-linux",
-            Self::QemuMicrovmHermit => "qemu-microvm-hermit",
-            Self::QemuMicrovmMinimalLinux => "qemu-microvm-minimal-linux",
-            Self::Firecracker => "firecracker",
-            Self::CloudHypervisor => "cloud-hypervisor",
-            Self::LibkrunAlmaLinux => "libkrun-alma-linux",
         }
     }
 }

@@ -1,5 +1,4 @@
 use crate::cli::BenchArgs;
-use crate::hypervisor::Platform;
 use crate::result::BenchmarkResult;
 use anyhow::Result;
 use clap::ValueEnum;
@@ -34,12 +33,12 @@ pub trait Benchmark {
     fn slug() -> &'static str;
     fn run(args: &BenchArgs) -> Result<BenchmarkResult>;
 
-    fn criterion_name(platform: &Platform, concurrency: Option<usize>) -> String {
-        crate::benchmarks::criterion_name(Self::slug(), platform, concurrency)
+    fn criterion_name(platform_label: &str, concurrency: Option<usize>) -> String {
+        crate::benchmarks::criterion_name(Self::slug(), platform_label, concurrency)
     }
 
     fn into_result(
-        platform: Platform,
+        platform_label: impl Into<String>,
         unit: &'static str,
         iterations: usize,
         samples: Vec<f64>,
@@ -47,7 +46,7 @@ pub trait Benchmark {
     ) -> BenchmarkResult {
         BenchmarkResult::from_samples(
             Self::slug(),
-            platform.slug(),
+            platform_label,
             unit,
             iterations,
             samples,
@@ -58,12 +57,12 @@ pub trait Benchmark {
 
 pub(crate) fn criterion_name(
     slug: &str,
-    platform: &Platform,
+    platform_label: &str,
     concurrency: Option<usize>,
 ) -> String {
     match concurrency {
-        Some(n) => format!("{slug}__{}__n{n}", platform.slug()),
-        None => format!("{slug}__{}", platform.slug()),
+        Some(n) => format!("{slug}__{platform_label}__n{n}"),
+        None => format!("{slug}__{platform_label}"),
     }
 }
 

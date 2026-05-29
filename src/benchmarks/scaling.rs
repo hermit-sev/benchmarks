@@ -18,18 +18,17 @@ impl Benchmark for Scaling {
     fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
         let concurrency = args.concurrency;
 
-        let platform = args.platform()?;
         let backend = args.backend()?;
         let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&platform, Some(concurrency));
+        let name = Self::criterion_name(&args.platform, Some(concurrency));
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             scaling_iteration(backend.as_ref(), &opts, concurrency)
                 .with_context(|| format!("spawn {concurrency} instance(s)"))
         })?;
 
         Ok(Self::into_result(
-            platform,
+            args.platform.clone(),
             "seconds",
             args.iterations,
             samples,

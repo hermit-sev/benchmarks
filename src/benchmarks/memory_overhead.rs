@@ -22,17 +22,16 @@ impl Benchmark for MemoryOverhead {
         if args.concurrency != 1 {
             anyhow::bail!("memory_overhead benchmark only supports --concurrency 1");
         }
-        let platform = args.platform()?;
         let backend = args.backend()?;
         let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&platform, None);
+        let name = Self::criterion_name(&args.platform, None);
         let samples = criterion_runner::measure_values(&name, args.iterations, || {
             one_iteration(backend.as_ref(), &opts)
         })?;
 
         Ok(Self::into_result(
-            platform,
+            args.platform.clone(),
             "bytes",
             args.iterations,
             samples,

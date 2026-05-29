@@ -19,11 +19,10 @@ impl Benchmark for HelloWorldRoundtrip {
         if args.concurrency != 1 {
             anyhow::bail!("hello benchmark only supports --concurrency 1");
         }
-        let platform = args.platform()?;
         let backend = args.backend()?;
         let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&platform, None);
+        let name = Self::criterion_name(&args.platform, None);
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             Ok({
                 let start = Instant::now();
@@ -34,7 +33,7 @@ impl Benchmark for HelloWorldRoundtrip {
         })?;
 
         Ok(Self::into_result(
-            platform,
+            args.platform.clone(),
             "seconds",
             args.iterations,
             samples,
