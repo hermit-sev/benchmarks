@@ -6,7 +6,7 @@
 
 set -e
 
-sudo virt-customize -a $1 \
+virt-customize -a $1 \
     --upload $2:/usr/local/bin/benchmark \
     --upload $3:/etc/systemd/system/benchmark.service \
     --run-command 'systemctl enable benchmark.service' \
