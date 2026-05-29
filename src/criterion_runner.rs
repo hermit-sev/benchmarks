@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{env, time::Duration};
 
 use anyhow::Result;
 use criterion::measurement::{Measurement, ValueFormatter};
@@ -63,6 +63,83 @@ impl ValueFormatter for ThroughputFormatter {
     }
 }
 
+fn test_run_enabled() -> bool {
+    env::var_os("TEST_RUN").is_some_and(|v| !v.is_empty())
+}
+
+fn color_enabled() -> bool {
+    env::var_os("NO_COLOR").is_none()
+}
+
+fn test_run_once<F>(
+    name: &str,
+    detail: impl FnOnce(f64) -> String,
+    mut one_iter: F,
+) -> Option<Result<Vec<f64>>>
+where
+    F: FnMut() -> Result<f64>,
+{
+    if !test_run_enabled() {
+        return None;
+    }
+
+    Some(match one_iter() {
+        Ok(v) => {
+            if color_enabled() {
+                println!("TEST_RUN {name}: \x1b[1;32m========= Success ({}) =========\x1b[0m", detail(v));
+            } else {
+                println!("TEST_RUN {name}: ========= Success ({}) =========", detail(v));
+            }
+            Ok(vec![v])
+        }
+        Err(e) => {
+            if color_enabled() {
+                eprintln!("TEST_RUN {name}: \x1b[1;31m========= Failure: {e:#} =========\x1b[0m");
+            } else {
+                eprintln!("TEST_RUN {name}: ========= Failure: {e:#} =========");
+            }
+            Err(e)
+        }
+    })
+}
+
+struct IterSample {
+    value: f64,
+    elapsed: Duration,
+}
+
+fn measure_samples<F>(
+    name: &str,
+    iterations: usize,
+    test_detail: impl FnOnce(f64) -> String,
+    mut one_iter: F,
+) -> Result<Vec<f64>>
+where
+    F: FnMut() -> Result<IterSample>,
+{
+    if let Some(result) = test_run_once(name, test_detail, || one_iter().map(|s| s.value)) {
+        return result;
+    }
+
+    let mut samples = Vec::with_capacity(iterations);
+
+    let mut criterion = Criterion::default().sample_size(iterations).without_plots();
+
+    criterion.bench_function(name, |bencher| {
+        bencher.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                let s = one_iter().unwrap_or_else(|e| panic!("benchmark iteration failed: {e:#}"));
+                samples.push(s.value);
+                total += s.elapsed;
+            }
+            total
+        });
+    });
+
+    Ok(samples)
+}
+
 /// Runs a benchmark with Criterion and collects one sample per iteration.
 ///
 /// # Parameters
@@ -74,11 +151,22 @@ impl ValueFormatter for ThroughputFormatter {
 ///   its elapsed time. Returning `Err` aborts the entire benchmark.
 ///
 /// Each collected sample is the iteration duration in seconds.
-pub fn measure<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
+pub fn measure_time<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
 where
     F: FnMut() -> Result<Duration>,
 {
-    measure_values(name, iterations, || one_iter().map(|d| d.as_secs_f64()))
+    measure_samples(
+        name,
+        iterations,
+        |v| format!("{v:.6} s"),
+        || {
+            let d = one_iter()?;
+            Ok(IterSample {
+                value: d.as_secs_f64(),
+                elapsed: d,
+            })
+        },
+    )
 }
 
 /// Runs a benchmark with Criterion and collects one numeric sample per iteration.
@@ -96,24 +184,19 @@ pub fn measure_values<F>(name: &str, iterations: usize, mut one_iter: F) -> Resu
 where
     F: FnMut() -> Result<f64>,
 {
-    let mut samples = Vec::with_capacity(iterations);
-
-    let mut criterion = Criterion::default().sample_size(iterations).without_plots();
-
-    criterion.bench_function(name, |bencher| {
-        bencher.iter_custom(|iters| {
-            let mut total = Duration::ZERO;
-            for _ in 0..iters {
-                let value =
-                    one_iter().unwrap_or_else(|e| panic!("benchmark iteration failed: {e:#}"));
-                samples.push(value);
-                total += Duration::from_secs_f64(value);
-            }
-            total
-        });
-    });
-
-    Ok(samples)
+    measure_samples(
+        name,
+        iterations,
+        |v| format!("value={v}"),
+        || {
+            let start = std::time::Instant::now();
+            let value = one_iter()?;
+            Ok(IterSample {
+                value,
+                elapsed: start.elapsed(),
+            })
+        },
+    )
 }
 
 /// Runs a throughput benchmark with Criterion and collects one sample per iteration.
@@ -124,6 +207,14 @@ pub fn measure_throughput<F>(name: &str, iterations: usize, mut one_iter: F) -> 
 where
     F: FnMut() -> Result<u64>,
 {
+    if let Some(result) = test_run_once(
+        name,
+        |v| format!("throughput={} bits/s", v as u64),
+        || one_iter().map(|v| v as f64),
+    ) {
+        return result;
+    }
+
     let mut samples = Vec::with_capacity(iterations);
 
     let mut criterion = Criterion::default()

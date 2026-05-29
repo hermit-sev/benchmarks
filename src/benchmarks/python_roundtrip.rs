@@ -22,7 +22,7 @@ impl Benchmark for PythonRoundtrip {
         // let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&platform, None);
-        let samples = criterion_runner::measure(&name, args.iterations, || {
+        let samples = criterion_runner::measure_time(&name, args.iterations, || {
             unimplemented!()
             // tcp_roundtrip_iteration(backend.as_ref(), args, &opts)
         })?;

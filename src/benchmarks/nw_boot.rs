@@ -43,7 +43,7 @@ impl Benchmark for NwBoot {
         // Give each iteration a distinct guest IP  to avoid cross-iteration interference
         let mut ip_octet = FIRST_GUEST_IP_OCTET;
         let mut port = BOOT_PORT_BASE;
-        let samples = criterion_runner::measure(&name, args.iterations, || {
+        let samples = criterion_runner::measure_time(&name, args.iterations, || {
             let mut iter_opts = opts.clone();
             iter_opts.ip_addr = Some(format!("{IP_PREFIX}.{ip_octet}"));
             ip_octet = ip_octet.wrapping_add(1);
