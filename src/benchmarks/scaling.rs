@@ -50,7 +50,10 @@ fn scaling_iteration(
     let start = Instant::now();
     let mut vms = Vec::with_capacity(concurrency);
     for _ in 0..concurrency {
-        vms.push(backend.spawn(opts).context("spawn instance")?);
+        let vm = backend
+            .spawn_guest(opts)
+            .context("spawn instance")?;
+        vms.push(vm);
     }
 
     for vm in vms {

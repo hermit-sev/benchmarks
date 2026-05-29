@@ -120,7 +120,7 @@ fn measure_time_to_first_packet(
     ready.wait();
     let _ = start.set(Instant::now());
 
-    let vm = backend.spawn(opts)?;
+    let vm = backend.spawn_guest(opts)?;
 
     let elapsed = rx
         .recv_timeout(Duration::from_secs(30))

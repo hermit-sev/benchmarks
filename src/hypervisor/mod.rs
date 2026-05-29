@@ -7,10 +7,50 @@ mod uhyve_snapshot;
 
 use std::fmt::Debug;
 use std::path::PathBuf;
-use std::process::Child;
+use std::process::{Child, Command};
+use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use anyhow::{bail, Context, Result};
+
+static TRACKED_GUEST_PIDS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+fn track_guest_pid(pid: u32) {
+    TRACKED_GUEST_PIDS
+        .lock()
+        .expect("TRACKED_GUEST_PIDS poisoned")
+        .push(pid);
+}
+
+fn untrack_guest_pid(pid: u32) {
+    TRACKED_GUEST_PIDS
+        .lock()
+        .expect("TRACKED_GUEST_PIDS poisoned")
+        .retain(|p| *p != pid);
+}
+
+/// Send SIGKILL to every guest PID still tracked (TEST_RUN timeout cleanup).
+pub fn kill_tracked_guests() {
+    let pids = std::mem::take(
+        &mut *TRACKED_GUEST_PIDS
+            .lock()
+            .expect("TRACKED_GUEST_PIDS poisoned"),
+    );
+    for pid in pids {
+        let _ = kill_pid(pid);
+    }
+}
+
+fn kill_pid(pid: u32) -> Result<()> {
+    let status = Command::new("kill")
+        .args(["-9", &pid.to_string()])
+        .status()
+        .with_context(|| format!("kill -9 {pid}"))?;
+    if !status.success() {
+        bail!("kill -9 {pid} exited with {status}");
+    }
+    Ok(())
+}
 
 pub use qemu::{QemuBackend, QemuMicrovmBackend, QemuProfile};
 pub use uhyve::UhyveBackend;
@@ -113,7 +153,8 @@ impl VmProcess {
     /// Block until the guest has finished. `stdout` is `Some` only when the guest
     /// was spawned with piped stdout ([`SpawnOpts::capture_guest_output`]).
     pub fn wait(self) -> Result<VmOutput> {
-        match self {
+        let pid = self.pid();
+        let result = match self {
             VmProcess::Process(mut child) => {
                 let stdout = child.stdout.take().map(stdout_to_string).transpose()?;
                 let status = child.wait().context("wait for guest process")?;
@@ -125,21 +166,23 @@ impl VmProcess {
             VmProcess::Thread(handle) => handle
                 .join()
                 .map_err(|_| anyhow::anyhow!("guest thread panicked"))?,
+        };
+        if let Some(pid) = pid {
+            untrack_guest_pid(pid);
         }
+        result
     }
 
-    // pub fn kill(self) -> Result<()> {
-    //     match self {
-    //         VmProcess::Process(mut child) => {
-    //             child.kill().context("kill guest process")?;
-    //             Ok(())
-    //         }
-    //         VmProcess::Thread(_handle) => {
-    //             // TODO: kill guest thread or investigate if necessary
-    //             Ok(())
-    //         }
-    //     }
-    // }
+    pub fn kill(self) -> Result<()> {
+        match self {
+            VmProcess::Process(child) => {
+                let pid = child.id();
+                untrack_guest_pid(pid);
+                kill_pid(pid)
+            }
+            VmProcess::Thread(_) => bail!("cannot kill in-process guest (uhyve-snapshot)"),
+        }
+    }
 
     /// OS process id when the guest runs as a child process.
     pub fn pid(&self) -> Option<u32> {
@@ -159,8 +202,17 @@ fn stdout_to_string(mut stdout: std::process::ChildStdout) -> Result<String> {
     Ok(buf)
 }
 
-pub trait HypervisorBackend: Debug {
+pub trait HypervisorBackend: Debug + Sync {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess>;
+
+    /// Spawn a guest and register its PID for TEST_RUN timeout cleanup.
+    fn spawn_guest(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+        let vm = self.spawn(opts)?;
+        if let Some(pid) = vm.pid() {
+            track_guest_pid(pid);
+        }
+        Ok(vm)
+    }
 }
 
 /// Translate `kernel_args` entries into `systemd.setenv=ARG<N>=<value>` kernel

@@ -48,7 +48,7 @@ fn one_iteration(
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], LISTEN_PORT)))
         .context("bind TCP listener for memory_overhead")?;
 
-    let vm = backend.spawn(opts)?;
+    let vm = backend.spawn_guest(opts)?;
     let pid = vm
         .pid()
         .context("memory_overhead requires a process-based hypervisor")?;

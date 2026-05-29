@@ -1,6 +1,10 @@
+use std::sync::mpsc;
+use std::thread;
 use std::{env, time::Duration};
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
+
+use crate::hypervisor::kill_tracked_guests;
 use criterion::measurement::{Measurement, ValueFormatter};
 use criterion::Criterion;
 
@@ -71,34 +75,52 @@ fn color_enabled() -> bool {
     env::var_os("NO_COLOR").is_none()
 }
 
-fn test_run_once<F>(
-    name: &str,
-    detail: impl FnOnce(f64) -> String,
-    mut one_iter: F,
-) -> Option<Result<Vec<f64>>>
-where
-    F: FnMut() -> Result<f64>,
-{
-    if !test_run_enabled() {
-        return None;
-    }
+const TEST_RUN_TIMEOUT: Duration = Duration::from_secs(20);
 
-    Some(match one_iter() {
-        Ok(v) => {
-            if color_enabled() {
-                println!("TEST_RUN {name}: \x1b[1;32m========= Success ({}) =========\x1b[0m", detail(v));
-            } else {
-                println!("TEST_RUN {name}: ========= Success ({}) =========", detail(v));
+fn log_test_run(name: &str, detail: &str, ok: bool) {
+    match (ok, color_enabled()) {
+        (true, true) => println!("TEST_RUN {name}: \x1b[1;32mSuccess ({detail})\x1b[0m"),
+        (true, false) => println!("TEST_RUN {name}: Success ({detail})"),
+        (false, true) => eprintln!("TEST_RUN {name}: \x1b[1;31mFailure: {detail}\x1b[0m"),
+        (false, false) => eprintln!("TEST_RUN {name}: Failure: {detail}"),
+    }
+}
+
+fn test_run_once<F>(name: &str, detail: impl FnOnce(f64) -> String, one_iter: F) -> Result<Vec<f64>>
+where
+    F: FnOnce() -> Result<f64> + Send,
+{
+    let (tx, rx) = mpsc::channel();
+
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            let _ = tx.send(one_iter());
+        });
+
+        match rx.recv_timeout(TEST_RUN_TIMEOUT) {
+            Ok(Ok(v)) => {
+                log_test_run(name, &detail(v), true);
+                Ok(vec![v])
             }
-            Ok(vec![v])
-        }
-        Err(e) => {
-            if color_enabled() {
-                eprintln!("TEST_RUN {name}: \x1b[1;31m========= Failure: {e:#} =========\x1b[0m");
-            } else {
-                eprintln!("TEST_RUN {name}: ========= Failure: {e:#} =========");
+            Ok(Err(e)) => {
+                log_test_run(name, &format!("{e:#}"), false);
+                Err(e)
             }
-            Err(e)
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                kill_tracked_guests();
+                log_test_run(
+                    name,
+                    &format!("timed out after {} seconds", TEST_RUN_TIMEOUT.as_secs()),
+                    false,
+                );
+                // Do not join the benchmark thread: it may still be blocked on I/O, network or a channel.
+                std::process::exit(1);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                let err = anyhow!("benchmark thread exited without reporting a result");
+                log_test_run(name, &format!("{err:#}"), false);
+                Err(err)
+            }
         }
     })
 }
@@ -115,14 +137,13 @@ fn measure_samples<F>(
     mut one_iter: F,
 ) -> Result<Vec<f64>>
 where
-    F: FnMut() -> Result<IterSample>,
+    F: FnMut() -> Result<IterSample> + Send,
 {
-    if let Some(result) = test_run_once(name, test_detail, || one_iter().map(|s| s.value)) {
-        return result;
+    if test_run_enabled() {
+        return test_run_once(name, test_detail, || one_iter().map(|s| s.value));
     }
 
     let mut samples = Vec::with_capacity(iterations);
-
     let mut criterion = Criterion::default().sample_size(iterations).without_plots();
 
     criterion.bench_function(name, |bencher| {
@@ -142,18 +163,10 @@ where
 
 /// Runs a benchmark with Criterion and collects one sample per iteration.
 ///
-/// # Parameters
-///
-/// * `name` — label passed to Criterion for this run.
-/// * `iterations` — number of samples to collect (`sample_size` for Criterion).
-/// * `one_iter` — called once per sample. Must perform a full benchmark iteration
-///   (for example spawn a guest, wait for the ready signal, tear down) and return
-///   its elapsed time. Returning `Err` aborts the entire benchmark.
-///
 /// Each collected sample is the iteration duration in seconds.
 pub fn measure_time<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
 where
-    F: FnMut() -> Result<Duration>,
+    F: FnMut() -> Result<Duration> + Send,
 {
     measure_samples(
         name,
@@ -171,18 +184,10 @@ where
 
 /// Runs a benchmark with Criterion and collects one numeric sample per iteration.
 ///
-/// # Parameters
-///
-/// * `name` — label passed to Criterion for this run.
-/// * `iterations` — number of samples to collect (`sample_size` for Criterion).
-/// * `one_iter` — called once per sample. Must perform a full benchmark iteration
-///   and return the measured value (for example guest RSS in bytes). Returning
-///   `Err` aborts the entire benchmark.
-///
-/// Use this when the sample is not a duration.
+/// Use this when the sample is not a duration (for example guest RSS in bytes).
 pub fn measure_values<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
 where
-    F: FnMut() -> Result<f64>,
+    F: FnMut() -> Result<f64> + Send,
 {
     measure_samples(
         name,
@@ -201,22 +206,20 @@ where
 
 /// Runs a throughput benchmark with Criterion and collects one sample per iteration.
 ///
-/// Each sample is bits per second (`u64`). Criterion output uses [`ThroughputMeasurement`]
-/// so values are formatted as bits/s (not as time).
+/// Each sample is bits per second (`u64`). Criterion output uses [`ThroughputMeasurement`].
 pub fn measure_throughput<F>(name: &str, iterations: usize, mut one_iter: F) -> Result<Vec<f64>>
 where
-    F: FnMut() -> Result<u64>,
+    F: FnMut() -> Result<u64> + Send,
 {
-    if let Some(result) = test_run_once(
-        name,
-        |v| format!("throughput={} bits/s", v as u64),
-        || one_iter().map(|v| v as f64),
-    ) {
-        return result;
+    if test_run_enabled() {
+        return test_run_once(
+            name,
+            |v| format!("throughput={} bits/s", v as u64),
+            || one_iter().map(|v| v as f64),
+        );
     }
 
     let mut samples = Vec::with_capacity(iterations);
-
     let mut criterion = Criterion::default()
         .with_measurement(ThroughputMeasurement)
         .sample_size(iterations)

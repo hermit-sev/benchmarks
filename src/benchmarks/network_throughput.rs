@@ -135,7 +135,7 @@ fn perform_guest_receive_benchmark(
     // println!("Performing guest receive benchmark with {TOTAL_BYTES} bytes");
     let peer = format!("{ip}:{BENCH_PORT}", ip = opts.ip_addr.as_ref().unwrap());
 
-    let vm = backend.spawn(opts)?;
+    let vm = backend.spawn_guest(opts)?;
     let host = thread::spawn(move || host_send(&peer, TOTAL_BYTES));
     let output = vm.wait()?;
     host.join()
@@ -153,7 +153,7 @@ fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpt
     let bind_addr = format!("{HERMIT_GATEWAY}:{BENCH_PORT}");
     let host = thread::spawn(move || host_receive(&bind_addr));
 
-    let vm = backend.spawn(opts)?;
+    let vm = backend.spawn_guest(opts)?;
     let output = vm.wait()?;
     host.join()
         .map_err(|_| anyhow::anyhow!("host receive thread panicked"))??;
