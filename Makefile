@@ -13,6 +13,10 @@ SCALING_ITERATIONS ?= 10
 SCALING_CONCURRENCIES ?= 1,10,100,1000
 OUT_DIR ?= results
 
+# Set SUDO=1 (or any non-empty value) to prefix privileged commands with sudo.
+SUDO_PREFIX := $(if $(SUDO),sudo,)
+export SUDO
+
 RUST_STD_HERMIT_VERSION ?= 1.92.0
 RUST_STD_HERMIT_URL := https://github.com/hermit-os/rust-std-hermit/releases/download/$(RUST_STD_HERMIT_VERSION)/rust-std-$(RUST_STD_HERMIT_VERSION)-x86_64-unknown-hermit.tar.gz
 RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
@@ -41,7 +45,7 @@ check-deps:
 	@command -v qemu-system-x86_64 >/dev/null || echo "warning: qemu-system-x86_64 not in PATH"
 
 ensure-tap-devices:
-	@test -e /sys/class/net/tap10 || (echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && sudo scripts/create_tap.sh)
+	test -e /sys/class/net/tap10 || (echo "Tap devices not found. Creating (scripts/create_tap.sh) ..." && $(SUDO_PREFIX) scripts/create_tap.sh)
 
 ensure-rust-musl:
 	rustup target add x86_64-unknown-linux-musl --toolchain 1.92.0
@@ -104,7 +108,7 @@ $(ALMA_BASE_IMAGE):
 
 images/linux-alma-extracted/vmlinuz images/linux-alma-extracted/initramfs.img &: images/hello-linux-alma.qcow2
 	@mkdir -p images/linux-alma-extracted
-	sudo virt-get-kernel -a $< -o images/linux-alma-extracted
+	$(SUDO_PREFIX) virt-get-kernel -a $< -o images/linux-alma-extracted
 	mv images/linux-alma-extracted/vmlinuz-* images/linux-alma-extracted/vmlinuz
 	mv images/linux-alma-extracted/initramfs-*.img images/linux-alma-extracted/initramfs.img
 
@@ -172,14 +176,14 @@ images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/b
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
 	  cp $(ALMA_BASE_IMAGE) "$$tmp" && \
-	  scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
+	  $(SUDO_PREFIX) scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
 	  mv -f "$$tmp" "$$@"
 
 images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service | build-$(1)-linux
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
 	  cp $(ALMA_BASE_IMAGE) "$$tmp" && \
-	  scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
+	  $(SUDO_PREFIX) scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
 	  mv -f "$$tmp" "$$@"
 
 images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
@@ -392,7 +396,7 @@ bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux
 bench-all: bench-hello bench-network bench-nw-boot bench-scaling
 
 clean:
-	sudo scripts/create_tap.sh --delete
+	$(SUDO_PREFIX) scripts/create_tap.sh --delete
 	rm -rf \
 	 images/hermit-loader-x86_64 \
 	 images/hermit-loader-x86_64-fc

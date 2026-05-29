@@ -3,6 +3,7 @@
 # Creates or deletes tap devices 10 to 21 and a bridge0 interface, which connects these.
 # Requires root privileges.
 
+set -e
 
 RANGE_START=10
 RANGE_END=21
