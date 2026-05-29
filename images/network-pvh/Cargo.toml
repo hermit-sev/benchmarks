@@ -6,6 +6,11 @@ edition = "2024"
 default = []
 cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
 pci-network = ["hermit/pci", "hermit/msix"]
+# Don't use these, they are just relevant for the network sibling crate
+snapshot = []
+uhyve = []
+libc-debug-exit-shutdown = []
+minimal_linux = []
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "pvh", default-features = false, features = ["tcp", "virtio-net"] }

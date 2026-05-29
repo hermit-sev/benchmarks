@@ -6,6 +6,9 @@ edition = "2024"
 default = []
 cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
 libc-debug-exit-shutdown = ["dep:libc"]
+# Don't use in this project. Only use in regular hello crate
+snapshot = []
+uhyve = []
 
 [dependencies]
 libc = { version = "0.2", optional = true }
