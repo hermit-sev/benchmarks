@@ -49,26 +49,25 @@ fn one_iteration(
 
     let mut memory_vals = Vec::new();
     while !vm.is_finished()? {
-        if let Ok(bytes) = guest_vsz_bytes(pid) {
+        if let Ok(bytes) = guest_rss_bytes(pid) {
             memory_vals.push(bytes);
         }
         thread::sleep(Duration::from_millis(100));
     }
-    if memory_vals.is_empty() {
-        return Err(anyhow::anyhow!("guest_vsz_bytes didn't return a valid value"));
-    }
-
-    let max_bytes = memory_vals.iter().max().unwrap() - (opts.memory_mb as u64 * 1024 * 1024);
+    let max_bytes = memory_vals
+        .iter()
+        .max()
+        .context("no memory value recorded")?;
     vm.wait()?;
-    Ok(max_bytes)
+    Ok(*max_bytes)
 }
 
 /// Returns the virtual memory size of the guest in bytes.
-fn guest_vsz_bytes(pid: u32) -> Result<u64> {
+fn guest_rss_bytes(pid: u32) -> Result<u64> {
     let args = vec![
         "--no-header".into(),
         "-o".into(),
-        "vsz".into(),
+        "rss".into(),
         format!("{}", pid),
     ];
     let output = Command::new("ps")
