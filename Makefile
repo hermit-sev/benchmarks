@@ -34,6 +34,8 @@ ALMA_VMLINUZ := images/linux-alma-extracted/vmlinuz
 ALMA_VMLINUX := images/linux-alma-extracted/vmlinux
 ALMA_INITRAMFS := images/linux-alma-extracted/initramfs.img
 
+IMAGES_TARGET := images/target
+
 .DELETE_ON_ERROR:
 
 .PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl ensure-rust-std-hermit \
@@ -127,7 +129,7 @@ images/hermit-loader-x86_64-fc:
 
 # Usage: $(call COPY_IF_CHANGED,DEST,SRC,BUILD_DEP)
 #   DEST      — staged output path under (e.g. images/build/hello-uhyve-hermit)
-#   SRC       — source binary to copy from (e.g. images/hello/target/.../release/hello)
+#   SRC       — source binary to copy from (e.g. images/target/.../release/hello)
 #   BUILD_DEP — prerequisite target that produces SRC (e.g. build-hello-hermit-uhyve)
 #
 # Writes a <DEST>.sha256 sidecar and only overwrites DEST when the source checksum
@@ -192,13 +194,13 @@ build-$(1)-linux-musl: ensure-rust-musl
 build-$(1)-linux-musl-ch: ensure-rust-musl
 	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(comma)cloud-hypervisor --target x86_64-unknown-linux-musl
 
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),images/$(1)/target/release/$(1),build-$(1)-linux)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL),images/$(1)/target/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),images/$(1)/target/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
 
 # --- qcow2 images ---
 
@@ -456,9 +458,5 @@ clean:
 	    images/linux-alma-extracted/vmlinuz*
 	    images/linux-alma-extracted/vmlinux*
 	    images/linux-alma-extracted/initramfs*
-	    images/hello/target* \
-	    images/network/target* \
-	    images/nw-boot/target* \
-	    images/scaling/target* \
-	    images/memory-overhead/target* \
+	    $(IMAGES_TARGET) \
 	    images/build

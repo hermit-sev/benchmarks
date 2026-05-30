@@ -1,0 +1,9 @@
+[workspace]
+members = [
+    "hello",
+    "network",
+    "nw-boot",
+    "memory-overhead",
+    "minimal-linux-setup",
+]
+resolver = "2"
