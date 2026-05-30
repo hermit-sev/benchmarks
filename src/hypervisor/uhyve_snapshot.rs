@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
 use std::thread;
 
 use anyhow::{bail, Context, Result};
@@ -102,9 +102,12 @@ impl HypervisorBackend for UhyveSnapshotBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
         let snapshot = Arc::clone(&self.snapshot);
         let restore = restore_options_from_spawn_opts(opts);
+        let restore_ready = Arc::new(Barrier::new(2));
+        let restore_ready_worker = Arc::clone(&restore_ready);
         let handle = thread::spawn(move || -> Result<VmOutput> {
             let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
                 .context("restore VM from snapshot")?;
+            restore_ready_worker.wait();
             let res = vm.run(None);
             anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
             Ok(VmOutput {
@@ -112,6 +115,8 @@ impl HypervisorBackend for UhyveSnapshotBackend {
                 stdout: res.output,
             })
         });
+
+        restore_ready.wait();
 
         Ok(VmProcess::Thread(handle))
     }
