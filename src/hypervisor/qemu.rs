@@ -6,8 +6,7 @@ use anyhow::{bail, Context, Result};
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args, minimal_linux_boot_args_microvm,
-    GuestImage, HypervisorBackend, SpawnOpts,
+    linux_setenv_tokens, minimal_linux_boot_args_microvm, GuestImage, HypervisorBackend, SpawnOpts,
     VmProcess,
 };
 
