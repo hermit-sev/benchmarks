@@ -162,14 +162,15 @@ $(eval HERMIT_$(1)_SNAPSHOT := images/build/$(1)-snapshot-hermit)
 $(eval HERMIT_$(1)_PVH := images/build/$(1)-hermit-pvh)
 $(eval HERMIT_$(1)_PVH_CH := images/build/$(1)-hermit-pvh-ch)
 $(eval LINUX_$(1)_ELF := images/build/$(1)-linux)
-$(eval LINUX_$(1)_MUSL := images/build/$(1)-linux-musl)
+$(eval LINUX_$(1)_MUSL_FC := images/build/$(1)-linux-musl-fc)
+$(eval LINUX_$(1)_MUSL_QEMU := images/build/$(1)-linux-musl-qemu)
 $(eval LINUX_$(1)_MUSL_CH := images/build/$(1)-linux-musl-ch)
 
 
 # --- rust build recipes ---
 
 .PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-snapshot build-$(1)-hermit-pvh build-$(1)-hermit-pvh-ch \
-	build-$(1)-linux build-$(1)-linux-musl build-$(1)-linux-musl-ch
+	build-$(1)-linux build-$(1)-linux-musl-fc build-$(1)-linux-musl-qemu build-$(1)-linux-musl-ch
 
 build-$(1)-hermit-uhyve: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features uhyve --target x86_64-unknown-hermit
@@ -188,18 +189,22 @@ build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
 build-$(1)-linux:
 	cd images/$(1) && cargo build --release
 
-build-$(1)-linux-musl: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
+build-$(1)-linux-musl-fc: ensure-rust-musl
+	cd images/$(1) && cargo build --release --features application-shutdown,helpers/firecracker$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
+
+build-$(1)-linux-musl-qemu: ensure-rust-musl
+	cd images/$(1) && cargo build --release --features application-shutdown,helpers/qemu-microvm$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 build-$(1)-linux-musl-ch: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(comma)cloud-hypervisor --target x86_64-unknown-linux-musl
+	cd images/$(1) && cargo build --release --features application-shutdown,helpers/cloud-hypervisor$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_FC),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-fc)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_QEMU),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-qemu)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
 
 # --- qcow2 images ---
@@ -234,13 +239,24 @@ images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
 	  qemu-img convert -O raw "$$<" "$$tmp" && \
 	  mv -f "$$tmp" "$$@"
 
-images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL) -nt $$@ ]; then \
+images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
+	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_FC) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
 	  echo "=== Building $$@ ==="; \
 	  stage=$$$$(mktemp -d) && \
-	    cp $(LINUX_$(1)_MUSL) $$$$stage/init && \
+	    cp $(LINUX_$(1)_MUSL_FC) $$$$stage/init && \
+	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
+	    rm -rf $$$$stage; \
+	fi
+
+images/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
+	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_QEMU) -nt $$@ ]; then \
+	  echo "=== $$@ is up to date ==="; \
+	else \
+	  echo "=== Building $$@ ==="; \
+	  stage=$$$$(mktemp -d) && \
+	    cp $(LINUX_$(1)_MUSL_QEMU) $$$$stage/init && \
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage; \
 	fi
@@ -374,14 +390,14 @@ bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linu
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-alma.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd-qemu-microvm.img images/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --kernel images/linux-kernel/vmlinuz \
-	  --initramfs images/$(2)-linux-minimal-initrd.img \
+	  --initramfs images/$(2)-linux-minimal-initrd-qemu-microvm.img \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
 

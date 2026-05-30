@@ -3,18 +3,17 @@ name = "network"
 edition = "2024"
 
 [features]
-cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
+application-shutdown = ["dep:helpers"]
+cloud-hypervisor = ["hermit/cloud-hypervisor"]
 default = []
-libc-debug-exit-shutdown = ["dep:libc"]
 minimal_linux = ["dep:minimal-linux-setup"]
 pci-network = ["hermit/pci", "hermit/msix"]
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve", "hermit/pci"]
 
 [dependencies]
-libc = { version = "0.2", optional = true }
+helpers = { path = "../helpers", optional = true }
 minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
-x86_64 = { version = "0.15", default-features = false, features = ["instructions"], optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "plos-combined" , default-features=false, features=["tcp", "virtio-net"]}

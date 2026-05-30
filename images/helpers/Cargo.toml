@@ -1,0 +1,13 @@
+[package]
+name = "helpers"
+edition = "2024"
+
+[features]
+default = []
+cloud-hypervisor = ["dep:x86_64"]
+firecracker = []
+qemu-microvm = []
+
+[dependencies]
+libc = "0.2"
+x86_64 = { version = "0.15", default-features = false, features = ["instructions"], optional = true }

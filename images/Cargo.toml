@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "hello",
+    "helpers",
     "network",
     "nw-boot",
     "memory-overhead",
