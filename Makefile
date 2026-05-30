@@ -24,15 +24,17 @@ RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
 
 # Kernel is built with 3/4 of the cores to avoid system lockup.
 KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
+IMAGES_BUILD := images/build
+
 KERNEL_SRC := images/linux-kernel/linux-7.0.9
-KERNEL_BUILD := $(abspath images/linux-kernel/build)
-KERNEL_BUILD_PVH := $(abspath images/linux-kernel/build-pvh)
+KERNEL_BUILD := $(abspath $(IMAGES_BUILD)/linux-kernel/build)
+KERNEL_BUILD_PVH := $(abspath $(IMAGES_BUILD)/linux-kernel/build-pvh)
 
-ALMA_BASE_IMAGE := images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
+ALMA_BASE_IMAGE := $(IMAGES_BUILD)/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
-ALMA_VMLINUZ := images/linux-alma-extracted/vmlinuz
-ALMA_VMLINUX := images/linux-alma-extracted/vmlinux
-ALMA_INITRAMFS := images/linux-alma-extracted/initramfs.img
+ALMA_VMLINUZ := $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz
+ALMA_VMLINUX := $(IMAGES_BUILD)/linux-alma-extracted/vmlinux
+ALMA_INITRAMFS := $(IMAGES_BUILD)/linux-alma-extracted/initramfs.img
 
 IMAGES_TARGET := images/target
 
@@ -67,7 +69,7 @@ images/linux-kernel/linux-7.0.9:
 	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O images/linux-kernel/linux-7.0.9.tar.xz
 	tar -C images/linux-kernel -xf images/linux-kernel/linux-7.0.9.tar.xz
 
-images/linux-kernel/vmlinuz images/linux-kernel/vmlinux &: $(KERNEL_SRC)
+$(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
 	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config \
@@ -78,16 +80,18 @@ images/linux-kernel/vmlinuz images/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	  --set-val CONFIG_VIRTIO_NET y
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) -j$(KERNEL_JOBS)
-	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage images/linux-kernel/vmlinuz
-	cp $(KERNEL_BUILD)/vmlinux images/linux-kernel/vmlinux
+	@mkdir -p $(IMAGES_BUILD)/linux-kernel
+	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage $(IMAGES_BUILD)/linux-kernel/vmlinuz
+	cp $(KERNEL_BUILD)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux
 
-images/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
+$(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD_PVH)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
 	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) -j$(KERNEL_JOBS)
-	cp $(KERNEL_BUILD_PVH)/vmlinux images/linux-kernel/vmlinux-pvh
+	@mkdir -p $(IMAGES_BUILD)/linux-kernel
+	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
 
 # --- hypervisors ---
 
@@ -107,13 +111,14 @@ $(FIRECRACKER_BIN):
 	rm firecracker.tgz
 
 $(ALMA_BASE_IMAGE):
+	@mkdir -p $(IMAGES_BUILD)
 	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2 -O $@
 
-images/linux-alma-extracted/vmlinuz images/linux-alma-extracted/initramfs.img &: images/hello-linux-alma.qcow2
-	@mkdir -p images/linux-alma-extracted
-	$(SUDO_PREFIX) virt-get-kernel -a $< -o images/linux-alma-extracted
-	mv images/linux-alma-extracted/vmlinuz-* images/linux-alma-extracted/vmlinuz
-	mv images/linux-alma-extracted/initramfs-*.img images/linux-alma-extracted/initramfs.img
+$(ALMA_VMLINUZ) $(ALMA_INITRAMFS) &: $(IMAGES_BUILD)/hello-linux-alma.qcow2
+	@mkdir -p $(IMAGES_BUILD)/linux-alma-extracted
+	$(SUDO_PREFIX) virt-get-kernel -a $< -o $(IMAGES_BUILD)/linux-alma-extracted
+	mv $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz-* $(ALMA_VMLINUZ)
+	mv $(IMAGES_BUILD)/linux-alma-extracted/initramfs-*.img $(ALMA_INITRAMFS)
 
 $(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
@@ -157,14 +162,14 @@ comma := ,
 define IMAGES
 
 # Per-workload staged binaries
-$(eval HERMIT_$(1)_UHYVE := images/build/$(1)-uhyve-hermit)
-$(eval HERMIT_$(1)_SNAPSHOT := images/build/$(1)-snapshot-hermit)
-$(eval HERMIT_$(1)_PVH := images/build/$(1)-hermit-pvh)
-$(eval HERMIT_$(1)_PVH_CH := images/build/$(1)-hermit-pvh-ch)
-$(eval LINUX_$(1)_ELF := images/build/$(1)-linux)
-$(eval LINUX_$(1)_MUSL_FC := images/build/$(1)-linux-musl-fc)
-$(eval LINUX_$(1)_MUSL_QEMU := images/build/$(1)-linux-musl-qemu)
-$(eval LINUX_$(1)_MUSL_CH := images/build/$(1)-linux-musl-ch)
+$(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-uhyve-hermit)
+$(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-snapshot-hermit)
+$(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
+$(eval HERMIT_$(1)_PVH_CH := $(IMAGES_BUILD)/$(1)-hermit-pvh-ch)
+$(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
+$(eval LINUX_$(1)_MUSL_FC := $(IMAGES_BUILD)/$(1)-linux-musl-fc)
+$(eval LINUX_$(1)_MUSL_QEMU := $(IMAGES_BUILD)/$(1)-linux-musl-qemu)
+$(eval LINUX_$(1)_MUSL_CH := $(IMAGES_BUILD)/$(1)-linux-musl-ch)
 
 
 # --- rust build recipes ---
@@ -209,7 +214,7 @@ $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-lin
 
 # --- qcow2 images ---
 
-images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
+$(IMAGES_BUILD)/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
 	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark.service -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
@@ -221,7 +226,7 @@ images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $
 	    mv -f "$$tmp" "$$@"; \
 	fi
 
-images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
+$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
 	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark-firecracker.service -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
@@ -233,13 +238,13 @@ images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchma
 	    mv -f "$$tmp" "$$@"; \
 	fi
 
-images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
+$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
 	  qemu-img convert -O raw "$$<" "$$tmp" && \
 	  mv -f "$$tmp" "$$@"
 
-images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_FC) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
@@ -250,7 +255,7 @@ images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	    rm -rf $$$$stage; \
 	fi
 
-images/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_QEMU) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
@@ -261,7 +266,7 @@ images/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
 	    rm -rf $$$$stage; \
 	fi
 
-images/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH)
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_CH) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
@@ -289,138 +294,138 @@ $(eval $(call IMAGES,memory-overhead))
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 
 define BENCHMARK
-bench-$(1)-uhyve-hermit: $(UHYVE_BIN) images/build/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/build/$(2)-uhyve-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(5)
 
-bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) images/build/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/build/$(2)-snapshot-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-snapshot-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
 	  $(5)
 
-bench-$(1)-qemu-hermit: images/build/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/build/$(2)-uhyve-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-hermit: images/build/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-microvm-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/build/$(2)-hermit-pvh \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-hermit: images/build/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
+bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform cloud-hypervisor-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/build/$(2)-hermit-pvh-ch \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh-ch \
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-hermit.json \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),images/build/$(2)-hermit-pvh-ch,images/build/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(if $(filter network nw-boot,$(2)),images/build/$(2)-hermit-pvh-ch,images/build/$(2)-hermit-pvh) \
+	  --hermit-image $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
 
-bench-$(1)-qemu-linux-alma: images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-disk-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk images/$(2)-linux-alma.qcow2 \
+	  --disk $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 \
 	  --kernel $(ALMA_VMLINUZ) \
 	  --initramfs $(ALMA_INITRAMFS) \
 	  --out-file $(OUT_DIR)/$(1)__qemu-linux-alma.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) images/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform firecracker-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk images/$(2)-linux-alma-firecracker.raw \
+	  --disk $(IMAGES_BUILD)/$(2)-linux-alma-firecracker.raw \
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static images/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform cloud-hypervisor-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk images/$(2)-linux-alma.qcow2 \
+	  --disk $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 \
 	  --kernel $(ALMA_VMLINUX) \
 	  --initramfs $(ALMA_INITRAMFS) \
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-alma.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-linux-minimal: images/$(2)-linux-minimal-initrd-qemu-microvm.img images/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel images/linux-kernel/vmlinuz \
-	  --initramfs images/$(2)-linux-minimal-initrd-qemu-microvm.img \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal: images/$(2)-linux-minimal-initrd.img images/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform firecracker-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel images/linux-kernel/vmlinux \
-	  --initramfs images/$(2)-linux-minimal-initrd.img \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-minimal: images/$(2)-linux-minimal-initrd-cloud-hypervisor.img images/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
+bench-$(1)-cloud-hypervisor-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-cloud-hypervisor.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform cloud-hypervisor-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel images/linux-kernel/vmlinux-pvh \
-	  --initramfs images/$(2)-linux-minimal-initrd-cloud-hypervisor.img \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-cloud-hypervisor.img \
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-minimal.json \
 	  $(5)
 
@@ -469,10 +474,5 @@ clean:
 	rm -rf \
 	    images/hermit-loader-x86_64 \
 	    images/hermit-loader-x86_64-fc \
-	    images/linux-kernel/build*
-	    images/linux-kernel/build-pvh*
-	    images/linux-alma-extracted/vmlinuz*
-	    images/linux-alma-extracted/vmlinux*
-	    images/linux-alma-extracted/initramfs*
 	    $(IMAGES_TARGET) \
-	    images/build
+	    $(IMAGES_BUILD)
