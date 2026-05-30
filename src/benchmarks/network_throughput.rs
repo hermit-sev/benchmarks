@@ -172,7 +172,7 @@ fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpt
 }
 
 fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
-    let mut stream = connect_retry_timeout(peer_addr, Duration::from_secs(1), 20)?;
+    let mut stream = connect_retry_timeout(peer_addr, Duration::from_secs(5), 6)?;
     let buf = vec![0u8; 64 * 1024];
     let mut sent: u64 = 0;
 
