@@ -65,7 +65,7 @@ impl HypervisorBackend for QemuBackend {
                     .context("--kernel is required for QEMU Linux disk boot so we can pass arguments to the kernel")?;
                 // vda4 matches the AlmaLinux 10 GenericCloud layout.
                 let mut cmdline = String::from(
-                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay",
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay selinux=0",
                 );
                 for token in linux_setenv_tokens(opts)? {
                     cmdline.push(' ');

@@ -240,7 +240,7 @@ pub(crate) fn minimal_linux_boot_args_microvm(opts: &SpawnOpts) -> String {
 }
 
 fn minimal_linux_boot_args_with_reboot(opts: &SpawnOpts, reboot: &str) -> String {
-    let base = format!("console=ttyS0 earlyprintk=ttyS0 reboot={reboot} panic=-1");
+    let base = format!("console=ttyS0 earlyprintk=ttyS0 reboot={reboot} panic=-1 selinux=0");
     let mut args = vec![base];
     if let Some(ip) = &opts.ip_addr {
         args.push(format!("ARG1={ip}"));

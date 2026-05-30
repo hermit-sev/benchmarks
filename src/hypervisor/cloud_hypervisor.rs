@@ -33,7 +33,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
                 // read-only (see `readonly=on` below) while still letting systemd
                 // boot: /etc becomes an overlayfs and /var a tmpfs.
                 const DEFAULT_CMDLINE: &str =
-                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay";
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay selinux=0";
                 let mut cmdline = DEFAULT_CMDLINE.to_string();
                 for token in linux_setenv_tokens(opts)? {
                     cmdline.push(' ');
