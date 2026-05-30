@@ -41,12 +41,11 @@ impl Benchmark for NetworkThroughputReceive {
                 .collect(),
         )?;
 
-        opts.capture_guest_output = true;
-        let backend = from_platform(platform, &opts)?;
-
         opts.network = Some(NetworkConfig::Tap {
             name: "tap11".to_string(),
         });
+        opts.capture_guest_output = true;
+        let backend = from_platform(platform, &opts)?;
 
         let name = Self::criterion_name(&args.platform, None);
 
@@ -91,12 +90,11 @@ impl Benchmark for NetworkThroughputSend {
             .collect(),
         )?;
 
-        opts.capture_guest_output = true;
-        let backend = from_platform(platform, &opts)?;
-
         opts.network = Some(NetworkConfig::Tap {
             name: "tap11".to_string(),
         });
+        opts.capture_guest_output = true;
+        let backend = from_platform(platform, &opts)?;
 
         let name = Self::criterion_name(&args.platform, None);
 
