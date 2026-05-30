@@ -875,6 +875,7 @@ dependencies = [
  "chrono",
  "clap",
  "criterion",
+ "libc",
  "regex",
  "serde",
  "serde_json",

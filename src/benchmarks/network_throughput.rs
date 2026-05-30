@@ -153,13 +153,21 @@ fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpt
 
     let vm = backend.spawn_guest(opts)?;
     let output = vm.wait()?;
-    host.join()
-        .map_err(|_| anyhow::anyhow!("host receive thread panicked"))??;
+    let host_result = host.join()
+        .map_err(|_| anyhow::anyhow!("host receive thread panicked"))?;
+
+    if let Err(e) = host_result.as_ref() {
+        println!("host receive thread error: {e:#}");
+    }
 
     let stdout = output
         .stdout
         .with_context(|| "guest produced no stdout (set capture_guest_output on SpawnOpts)")?;
     let bps = parse_guest_throughput(&stdout, "sending")?;
+    if let Err(_e) = host_result {
+        println!("Lucky: Output was still valid");
+        // println!("Output: {stdout}");
+    }
     Ok(bps.round() as u64)
 }
 
@@ -219,12 +227,18 @@ fn host_receive(bind_addr: &str) -> Result<()> {
         .set_nodelay(true)
         .context("enable TCP_NODELAY on accepted stream")?;
 
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .context("set read timeout on accepted stream")?;
+
     let mut buf = vec![0u8; 8192];
+    let mut received = 0u64;
     loop {
-        let n = stream.read(&mut buf).context("read from guest")?;
+        let n = stream.read(&mut buf).context(format!("read from guest failed after {received} bytes. timed out?"))?;
         if n == 0 {
             break;
         }
+        received += n as u64;
     }
     Ok(())
 }

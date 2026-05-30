@@ -6,7 +6,8 @@ use std::{
     fs::File,
     io::{Error, Read, Write},
     net::{Ipv4Addr, Shutdown, SocketAddrV4, TcpListener, TcpStream},
-    time::Instant,
+    thread,
+    time::{Duration, Instant},
 };
 
 #[cfg(target_os = "hermit")]
@@ -43,6 +44,9 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
     println!("Sent {sent} bytes in {secs:.3} s");
     let mbit = (sent as f64 * 8.0) / (secs * 1_000_000.0);
     println!("Throughput (sending): {mbit:.2} Mbit/s");
+
+    // Crude hack to ensure all bytes are sent. (Cloude Hypervisor, looking at you!)
+    thread::sleep(Duration::from_millis(200));
 
     Ok(())
 }

@@ -135,6 +135,12 @@ pub enum VmProcess {
     Process(Child),
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
 }
+
+fn enlarge_pipe_buffer(fd: std::os::unix::io::RawFd) {
+    const DESIRED: i32 = 1024 * 1024;
+    let _ = unsafe { libc::fcntl(fd, libc::F_SETPIPE_SZ, DESIRED) };
+}
+
 impl VmProcess {
     /// Block until the guest has finished. `stdout` is `Some` only when the guest
     /// was spawned with piped stdout ([`SpawnOpts::capture_guest_output`]).
@@ -143,6 +149,10 @@ impl VmProcess {
         let result = match self {
             VmProcess::Process(mut child) => {
                 let stdout = child.stdout.take();
+                if let Some(stdout) = stdout.as_ref() {
+                    use std::os::unix::io::AsRawFd;
+                    enlarge_pipe_buffer(stdout.as_raw_fd());
+                }
                 let status = child.wait().context("wait for guest process")?;
                 let stdout = stdout.map(stdout_to_string).transpose()?;
                 Ok(VmOutput {
