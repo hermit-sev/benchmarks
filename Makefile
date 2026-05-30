@@ -24,6 +24,7 @@ RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
 
 # Kernel is built with 3/4 of the cores to avoid system lockup.
 KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
+KERNEL_BUILD_ATTEMPTS ?= 2
 IMAGES_BUILD := images/build
 
 KERNEL_SRC := images/linux-kernel/linux-7.0.9
@@ -69,6 +70,28 @@ images/linux-kernel/linux-7.0.9:
 	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O images/linux-kernel/linux-7.0.9.tar.xz
 	tar -C images/linux-kernel -xf images/linux-kernel/linux-7.0.9.tar.xz
 
+# kernel_build_with_retry — run `make -j$(KERNEL_JOBS)` for a kernel tree, retrying
+# transient parallel-build failures.
+#
+# Arguments:
+#   $(1)  Out-of-tree build directory (kernel `O=` path)
+define KERNEL_BUILD_WITH_RETRY
+	@attempt=1; \
+	while [ $$attempt -le $(KERNEL_BUILD_ATTEMPTS) ]; do \
+	  echo "=== Linux kernel build attempt $$attempt/$(KERNEL_BUILD_ATTEMPTS) ==="; \
+	  if $(MAKE) -C $(KERNEL_SRC) O=$1 -j$(KERNEL_JOBS); then \
+	    break; \
+	  fi; \
+	  if [ $$attempt -eq $(KERNEL_BUILD_ATTEMPTS) ]; then \
+	    echo "Kernel build failed after $(KERNEL_BUILD_ATTEMPTS) attempts."; \
+	    exit 1; \
+	  fi; \
+	  echo "Retrying..."; \
+	  sleep 1; \
+	  attempt=$$((attempt + 1)); \
+	done
+endef
+
 $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
@@ -79,7 +102,7 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 	  --set-val CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES y \
 	  --set-val CONFIG_VIRTIO_NET y
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) -j$(KERNEL_JOBS)
+	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
 	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage $(IMAGES_BUILD)/linux-kernel/vmlinuz
 	cp $(KERNEL_BUILD)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux
@@ -89,7 +112,7 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
 	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) -j$(KERNEL_JOBS)
+	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
 	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
 
