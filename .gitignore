@@ -3,3 +3,4 @@
 /results/
 cloud-hypervisor-static
 firecracker-tools
+.rust-std-hermit-*installed
