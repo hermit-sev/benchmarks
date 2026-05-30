@@ -5,8 +5,8 @@ use std::{path::Path, process::Stdio};
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args, GuestImage, HypervisorBackend, SpawnOpts,
-    VmProcess,
+    linux_setenv_tokens, minimal_linux_boot_args, tap_mac, GuestImage, HypervisorBackend,
+    SpawnOpts, VmProcess,
 };
 
 #[derive(Debug)]
@@ -14,7 +14,7 @@ pub struct CloudHypervisorBackend;
 
 impl HypervisorBackend for CloudHypervisorBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let args = base_args(opts);
+        let args = base_args(opts)?;
         match &opts.guest {
             GuestImage::HermitImage(app) => {
                 let cmdline = opts.kernel_args.join(" ");
@@ -67,7 +67,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
     }
 }
 
-fn base_args(opts: &SpawnOpts) -> Vec<String> {
+fn base_args(opts: &SpawnOpts) -> Result<Vec<String>> {
     let mut args = vec![
         "--cpus".into(),
         format!("boot={}", opts.nr_cpus),
@@ -82,14 +82,19 @@ fn base_args(opts: &SpawnOpts) -> Vec<String> {
     if let Some(network) = &opts.network {
         match network {
             NetworkConfig::Tap { name } => {
+                let mac = tap_mac(name)?;
                 args.push("--net".into());
-                // TSO and UFO offloading break inbound TCP on Alma linux.
-                args.push(format!("tap={},offload_tso=off,offload_ufo=off", name));
+                // Pin guest MAC to the TAP address so the host ARP cache stays valid
+                // across reboots. TSO/UFO break inbound TCP on Alma Linux.
+                args.push(format!(
+                    "tap={},mac={},offload_tso=off,offload_ufo=off",
+                    name, mac
+                ));
             }
         }
     }
 
-    args
+    Ok(args)
 }
 
 /// Cloud Hypervisor interprets unescaped hyphens in the cmdline as its own

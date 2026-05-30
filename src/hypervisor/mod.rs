@@ -6,6 +6,7 @@ mod uhyve;
 mod uhyve_snapshot;
 
 use std::fmt::Debug;
+use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::Mutex;
@@ -188,6 +189,19 @@ impl VmProcess {
             VmProcess::Thread(_) => None,
         }
     }
+}
+
+/// Read the host-side MAC of a pre-created TAP device.
+pub(crate) fn tap_mac(tap_name: &str) -> Result<String> {
+    let path = format!("/sys/class/net/{tap_name}/address");
+    let mac = fs::read_to_string(&path)
+        .with_context(|| format!("read MAC address from {path}"))?
+        .trim()
+        .to_owned();
+    if mac.len() != 17 || mac.as_bytes().iter().filter(|&&b| b == b':').count() != 5 {
+        bail!("invalid MAC address for {tap_name}: {mac:?}");
+    }
+    Ok(mac)
 }
 
 fn stdout_to_string(mut stdout: std::process::ChildStdout) -> Result<String> {
