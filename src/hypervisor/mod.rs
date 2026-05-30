@@ -142,8 +142,9 @@ impl VmProcess {
         let pid = self.pid();
         let result = match self {
             VmProcess::Process(mut child) => {
-                let stdout = child.stdout.take().map(stdout_to_string).transpose()?;
+                let stdout = child.stdout.take();
                 let status = child.wait().context("wait for guest process")?;
+                let stdout = stdout.map(stdout_to_string).transpose()?;
                 Ok(VmOutput {
                     _exit_code: status.code().unwrap_or(-1),
                     stdout,
