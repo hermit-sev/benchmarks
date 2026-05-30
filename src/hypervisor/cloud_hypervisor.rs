@@ -83,7 +83,8 @@ fn base_args(opts: &SpawnOpts) -> Vec<String> {
         match network {
             NetworkConfig::Tap { name } => {
                 args.push("--net".into());
-                args.push(format!("tap={}", name));
+                // TSO and UFO offloading break inbound TCP on Alma linux.
+                args.push(format!("tap={},offload_tso=off,offload_ufo=off", name));
             }
         }
     }
