@@ -221,8 +221,17 @@ pub(crate) fn setenv_tokens(kernel_args: &[String]) -> Result<Vec<String>> {
 
 /// Kernel cmdline for initrd-based minimal Linux (no systemd).
 pub(crate) fn minimal_linux_boot_args(opts: &SpawnOpts) -> String {
-    const BASE: &str = "console=ttyS0 earlyprintk=ttyS0 reboot=t panic=-1";
-    let mut args = vec![BASE.to_string()];
+    minimal_linux_boot_args_with_reboot(opts, "k")
+}
+
+/// Cmdline for QEMU `-M microvm` (guest exits via `isa-debug-exit`, not i8042 reset).
+pub(crate) fn minimal_linux_boot_args_microvm(opts: &SpawnOpts) -> String {
+    minimal_linux_boot_args_with_reboot(opts, "t")
+}
+
+fn minimal_linux_boot_args_with_reboot(opts: &SpawnOpts, reboot: &str) -> String {
+    let base = format!("console=ttyS0 earlyprintk=ttyS0 reboot={reboot} panic=-1");
+    let mut args = vec![base];
     if let Some(ip) = &opts.ip_addr {
         args.push(format!("ARG1={ip}"));
         args.push("net.ifnames=0".into());
