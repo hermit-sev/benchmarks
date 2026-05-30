@@ -3,15 +3,15 @@ name = "hello"
 edition = "2024"
 
 [features]
+cloud-hypervisor = ["dep:x86_64", "hermit/cloud-hypervisor"]
 default = []
+libc-debug-exit-shutdown = ["dep:libc"]
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve"]
-libc-debug-exit-shutdown = ["dep:libc"]
-# Don't use in this project. It is for the pvh sibling only
-cloud-hypervisor = []
 
 [dependencies]
 libc = { version = "0.2", optional = true }
+x86_64 = { version = "0.15", default-features = false, features = ["instructions"], optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "uhyve-msg" , default-features=false}
+hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "plos-combined" , default-features=false}

@@ -1,9 +1,6 @@
 #[cfg(target_os = "hermit")]
 use hermit as _;
 
-#[cfg(all(feature = "cloud-hypervisor", target_arch = "x86_64"))]
-use x86_64::instructions::port::Port;
-
 #[cfg(feature = "snapshot")]
 unsafe extern "C" {
     fn sys_snapshot(resume_params: *mut u8, len: u64) -> u64;
@@ -18,7 +15,7 @@ fn power_off() -> ! {
 
         #[cfg(feature = "cloud-hypervisor")]
         {
-            let mut acpi_port: Port<u16> = Port::new(0x600);
+            let mut acpi_port = x86_64::instructions::port::Port::new(0x600);
             let bits: u16 = (1 << 2) | (1 << 4) | (1 << 5);
             acpi_port.write(bits);
         }

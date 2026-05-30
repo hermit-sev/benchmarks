@@ -1,14 +1,7 @@
 AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
-hello-hermit*
-hello-linux*
+build/
 hermit-loader-x86_64
 hermit-loader-x86_64-fc
 linux-alma-extracted
 linux-kernel
-memory-overhead-*hermit*
-memory-overhead-*linux*
-network-*hermit*
-network-*linux*
-nw-boot-*hermit*
-nw-boot-*linux*
 target

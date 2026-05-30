@@ -124,19 +124,44 @@ images/hermit-loader-x86_64-fc:
 
 
 # -------------------------- images --------------------------
+
+# Usage: $(call COPY_IF_CHANGED,DEST,SRC,BUILD_DEP)
+#   DEST      — staged output path under (e.g. images/build/hello-uhyve-hermit)
+#   SRC       — source binary to copy from (e.g. images/hello/target/.../release/hello)
+#   BUILD_DEP — prerequisite target that produces SRC (e.g. build-hello-hermit-uhyve)
 #
+# Writes a <DEST>.sha256 sidecar and only overwrites DEST when the source checksum
+# differs, so downstream targets (qcow2, initrd, benchmarks) are not invalidated
+# by unrelated rebuilds of the shared cargo output path.
+define COPY_IF_CHANGED
+$(1): $(3)
+	@src="$(2)"; dst="$(1)"; chk="$(1).sha256"; \
+	  newsum=$$$$(sha256sum "$$$$src" | awk '{print $$$$1}'); \
+	  oldsum=; [ -f "$$$$chk" ] && read oldsum < "$$$$chk"; \
+	  if [ -f "$$$$dst" ] && [ -n "$$$$oldsum" ] && [ "$$$$oldsum" = "$$$$newsum" ]; then \
+	    echo "=== $$$$dst is up to date ==="; \
+	  else \
+	    echo "=== Staging $$$$dst ==="; \
+	    mkdir -p "$$$$(dirname "$$$$dst")"; \
+	    cp -f "$$$$src" "$$$$dst"; \
+	    echo "$$$$newsum" > "$$$$chk"; \
+	  fi
+endef
+
 # Usage: $(call IMAGES,ID)
 #   ID         — workload slug (e.g. hello, network)
 comma := ,
 
 define IMAGES
 
-# Per-workload variables (defined early; used throughout this macro expansion).
-$(eval HERMIT_$(1)_UHYVE := images/$(1)/target/x86_64-unknown-hermit/release/$(1))
-$(eval HERMIT_$(1)_PVH := images/$(1)-pvh/target/x86_64-unknown-hermit/release/$(1))
-$(eval LINUX_$(1)_ELF := images/$(1)/target/release/$(1))
-$(eval LINUX_$(1)_MUSL := images/$(1)/target/x86_64-unknown-linux-musl/release/$(1))
-$(eval LINUX_$(1)_MUSL_CH := images/$(1)-pvh/target/x86_64-unknown-linux-musl/release/$(1))
+# Per-workload staged binaries
+$(eval HERMIT_$(1)_UHYVE := images/build/$(1)-uhyve-hermit)
+$(eval HERMIT_$(1)_SNAPSHOT := images/build/$(1)-snapshot-hermit)
+$(eval HERMIT_$(1)_PVH := images/build/$(1)-hermit-pvh)
+$(eval HERMIT_$(1)_PVH_CH := images/build/$(1)-hermit-pvh-ch)
+$(eval LINUX_$(1)_ELF := images/build/$(1)-linux)
+$(eval LINUX_$(1)_MUSL := images/build/$(1)-linux-musl)
+$(eval LINUX_$(1)_MUSL_CH := images/build/$(1)-linux-musl-ch)
 
 
 # --- rust build recipes ---
@@ -152,11 +177,11 @@ build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 
 # MMIO virtio (qemu-microvm); do not enable pci-network here.
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
-	cd images/$(1)-pvh && cargo rustc --release --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd images/$(1) && cargo rustc --release --features hermit/pvh --target x86_64-unknown-hermit -- -Crelocation-model=static
 
 # PCI virtio (cloud-hypervisor, firecracker); network workloads need both pci and CH boot support.
 build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
-	cd images/$(1)-pvh && cargo rustc --release --features $(if $(filter network nw-boot,$(1)),pci-network$(comma)cloud-hypervisor,cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd images/$(1) && cargo rustc --release --features hermit/pvh$(if $(filter network nw-boot,$(1)),$(comma)pci-network$(comma)cloud-hypervisor,$(comma)cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
 
 build-$(1)-linux:
 	cd images/$(1) && cargo build --release
@@ -165,14 +190,19 @@ build-$(1)-linux-musl: ensure-rust-musl
 	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 build-$(1)-linux-musl-ch: ensure-rust-musl
-	cd images/$(1)-pvh && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(comma)cloud-hypervisor --target x86_64-unknown-linux-musl
+	cd images/$(1) && cargo build --release --features libc-debug-exit-shutdown$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux)$(comma)cloud-hypervisor --target x86_64-unknown-linux-musl
 
-$(HERMIT_$(1)_UHYVE): | build-$(1)-hermit-uhyve
-$(HERMIT_$(1)_PVH): | build-$(1)-hermit-pvh
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),images/$(1)/target/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),images/$(1)/target/release/$(1),build-$(1)-linux)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL),images/$(1)/target/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),images/$(1)/target/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
 
 # --- qcow2 images ---
 
-images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service build-$(1)-linux
+images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
 	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark.service -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
@@ -184,7 +214,7 @@ images/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service b
 	    mv -f "$$tmp" "$$@"; \
 	fi
 
-images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service build-$(1)-linux
+images/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
 	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark-firecracker.service -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
@@ -202,7 +232,7 @@ images/$(1)-linux-alma-firecracker.raw: images/$(1)-linux-alma-firecracker.qcow2
 	  qemu-img convert -O raw "$$<" "$$tmp" && \
 	  mv -f "$$tmp" "$$@"
 
-images/$(1)-linux-minimal-initrd.img: build-$(1)-linux-musl
+images/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
@@ -213,7 +243,7 @@ images/$(1)-linux-minimal-initrd.img: build-$(1)-linux-musl
 	    rm -rf $$$$stage; \
 	fi
 
-images/$(1)-linux-minimal-initrd-cloud-hypervisor.img: build-$(1)-linux-musl-ch
+images/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_CH) -nt $$@ ]; then \
 	  echo "=== $$@ is up to date ==="; \
 	else \
@@ -241,66 +271,66 @@ $(eval $(call IMAGES,memory-overhead))
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 
 define BENCHMARK
-bench-$(1)-uhyve-hermit: $(UHYVE_BIN) build-$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-hermit: $(UHYVE_BIN) images/build/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image images/build/$(2)-uhyve-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(5)
 
-bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) build-$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) images/build/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image images/build/$(2)-snapshot-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
 	  $(5)
 
-bench-$(1)-qemu-hermit: build-$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-hermit: images/build/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image images/build/$(2)-uhyve-hermit \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-hermit: build-$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-hermit: images/build/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform qemu-microvm-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image images/build/$(2)-hermit-pvh \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-hermit: build-$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
+bench-$(1)-cloud-hypervisor-hermit: images/build/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform cloud-hypervisor-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image images/build/$(2)-hermit-pvh-ch \
 	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-hermit.json \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),build-$(2)-hermit-pvh-ch,build-$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),images/build/$(2)-hermit-pvh-ch,images/build/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ ==="
 	-cargo run --release -- run \
 	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image images/$(2)-pvh/target/x86_64-unknown-hermit/release/$(2) \
+	  --hermit-image $(if $(filter network nw-boot,$(2)),images/build/$(2)-hermit-pvh-ch,images/build/$(2)-hermit-pvh) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
@@ -419,5 +449,16 @@ bench-all: bench-hello bench-network bench-nw-boot bench-scaling
 clean:
 	$(SUDO_PREFIX) scripts/create_tap.sh --delete
 	rm -rf \
-	 images/hermit-loader-x86_64 \
-	 images/hermit-loader-x86_64-fc
+	    images/hermit-loader-x86_64 \
+	    images/hermit-loader-x86_64-fc \
+	    images/linux-kernel/build*
+	    images/linux-kernel/build-pvh*
+	    images/linux-alma-extracted/vmlinuz*
+	    images/linux-alma-extracted/vmlinux*
+	    images/linux-alma-extracted/initramfs*
+	    images/hello/target* \
+	    images/network/target* \
+	    images/nw-boot/target* \
+	    images/scaling/target* \
+	    images/memory-overhead/target* \
+	    images/build
