@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
+use anyhow::Context;
+use anyhow::Result;
 
 use crate::cli::BenchArgs;
 use crate::criterion_runner;
@@ -42,23 +43,10 @@ fn scaling_iteration(
     opts: &crate::hypervisor::SpawnOpts,
     concurrency: usize,
 ) -> Result<Duration> {
-    if concurrency == 0 {
-        bail!("concurrency must be at least 1");
-    }
-
     let start = Instant::now();
-    let mut vms = Vec::with_capacity(concurrency);
-    for _ in 0..concurrency {
-        let vm = backend
-            .spawn_guest(opts)
-            .context("spawn instance")?;
-        vms.push(vm);
-    }
-
-    for vm in vms {
-        let _output = vm.wait().context("wait for instance completion")?;
-    }
-
-    let elapsed = start.elapsed();
-    Ok(elapsed)
+    let batch = backend
+        .spawn_guests(opts, concurrency)
+        .context("spawn instances")?;
+    batch.wait_all().context("wait for instance completion")?;
+    Ok(start.elapsed())
 }

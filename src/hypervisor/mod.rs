@@ -191,6 +191,28 @@ impl VmProcess {
     }
 }
 
+pub struct VmBatch {
+    vms: Vec<VmProcess>,
+}
+
+impl VmBatch {
+    pub fn is_any_running(&mut self) -> Result<bool> {
+        for vm in &mut self.vms {
+            if !vm.is_finished()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub fn wait_all(self) -> Result<()> {
+        for vm in self.vms {
+            vm.wait()?;
+        }
+        Ok(())
+    }
+}
+
 /// Read the host-side MAC of a pre-created TAP device.
 pub(crate) fn tap_mac(tap_name: &str) -> Result<String> {
     let path = format!("/sys/class/net/{tap_name}/address");
@@ -223,6 +245,18 @@ pub trait HypervisorBackend: Debug + Sync {
             track_guest_pid(pid);
         }
         Ok(vm)
+    }
+
+    /// Spawn `concurrency` guests. Backends may override this.
+    fn spawn_guests(&self, opts: &SpawnOpts, concurrency: usize) -> Result<VmBatch> {
+        if concurrency == 0 {
+            bail!("concurrency must be at least 1");
+        }
+        let mut vms = Vec::with_capacity(concurrency);
+        for _ in 0..concurrency {
+            vms.push(self.spawn_guest(opts)?);
+        }
+        Ok(VmBatch { vms })
     }
 }
 

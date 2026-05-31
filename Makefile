@@ -12,6 +12,7 @@ NW_BOOT_ITERATIONS ?= 10
 SCALING_ITERATIONS ?= 10
 SCALING_CONCURRENCIES ?= 1,10,100,1000
 OVERHEAD_ITERATIONS ?= 10
+OVERHEAD_CONCURRENCIES ?= 1,10,100
 OUT_DIR ?= results
 
 # Benchmark timeouts in seconds
@@ -319,7 +320,8 @@ $(eval $(call IMAGES,memory-overhead))
 
 # -------------------------- benchmarks --------------------------
 #
-# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS,TIMEOUT_SECS)
+# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS,TIMEOUT_SECS,RUN_PREFIX)
+#   RUN_PREFIX — optional command prefix (e.g. systemd-run … --) for cgroup-scoped runs
 #   ID         — benchmark slug and target prefix (e.g. network-send)
 #   IMAGE      — guest image stem under images/ (e.g. network for network-send)
 #   NETWORK    — non-empty adds ensure-tap-devices
@@ -329,7 +331,7 @@ $(eval $(call IMAGES,memory-overhead))
 define BENCHMARK
 bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -340,7 +342,7 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -351,7 +353,7 @@ bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-her
 
 bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -362,7 +364,7 @@ bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x
 
 bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-microvm-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -372,7 +374,7 @@ bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure
 
 bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform cloud-hypervisor-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -382,7 +384,7 @@ bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hyp
 
 bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -393,7 +395,7 @@ bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,
 
 bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-disk-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -405,7 +407,7 @@ bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ
 
 bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -418,7 +420,7 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux
 
 bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform cloud-hypervisor-linux-alma \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -430,7 +432,7 @@ bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static $(IMAGES_BUILD)/
 
 bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -439,13 +441,13 @@ bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
@@ -453,7 +455,7 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 
 bench-$(1)-cloud-hypervisor-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-cloud-hypervisor.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-timeout --foreground $(6) cargo run --release -- run \
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform cloud-hypervisor-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
@@ -489,7 +491,7 @@ $(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,,$(BENCH
 $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,,$(BENCH_TIMEOUT_NW_BOOT)))
 $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,,$(BENCH_TIMEOUT_PYTHON)))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
-$(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,,$(BENCH_TIMEOUT_MEMORY_OVERHEAD)))
+$(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
 bench-network-send: bench-network-send-hermit bench-network-send-linux-alma bench-network-send-linux-minimal
@@ -499,6 +501,7 @@ bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux
 bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
+
 
 bench-all: bench-hello bench-network bench-nw-boot bench-scaling
 

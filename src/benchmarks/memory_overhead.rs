@@ -1,13 +1,17 @@
-use anyhow::{Context, Result};
-use std::process::{Command, Stdio};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
 
 use crate::cli::BenchArgs;
 use crate::criterion_runner;
 use crate::result::BenchmarkResult;
 
 use super::Benchmark;
+
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 pub struct MemoryOverhead;
 
@@ -17,15 +21,14 @@ impl Benchmark for MemoryOverhead {
     }
 
     fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
-        if args.concurrency != 1 {
-            anyhow::bail!("memory_overhead benchmark only supports --concurrency 1");
-        }
+        let concurrency = args.concurrency;
         let backend = args.backend()?;
         let opts = args.spawn_opts()?;
 
-        let name = Self::criterion_name(&args.platform, None);
+        let name = Self::criterion_name(&args.platform, Some(concurrency));
         let samples = criterion_runner::measure_memory(&name, args.iterations, || {
-            one_iteration(backend.as_ref(), &opts)
+            one_iteration(backend.as_ref(), &opts, concurrency)
+                .with_context(|| format!("spawn {concurrency} instance(s)"))
         })?;
 
         Ok(Self::into_result(
@@ -33,7 +36,7 @@ impl Benchmark for MemoryOverhead {
             "bytes",
             args.iterations,
             samples,
-            None,
+            Some(concurrency),
         ))
     }
 }
@@ -41,51 +44,73 @@ impl Benchmark for MemoryOverhead {
 fn one_iteration(
     backend: &dyn crate::hypervisor::HypervisorBackend,
     opts: &crate::hypervisor::SpawnOpts,
+    concurrency: usize,
 ) -> Result<u64> {
-    let mut vm = backend.spawn_guest(opts)?;
-    let pid = vm
-        .pid()
-        .context("memory_overhead requires a process-based hypervisor")?;
+    let baseline = memory_current_bytes()?;
 
-    let mut memory_vals = Vec::new();
-    while !vm.is_finished()? {
-        if let Ok(bytes) = guest_rss_bytes(pid) {
-            memory_vals.push(bytes);
+    let mut batch = backend
+        .spawn_guests(opts, concurrency)
+        .context("spawn instances")?;
+
+    let mut peak = baseline;
+    loop {
+        peak = peak.max(memory_current_bytes()?);
+        if !batch.is_any_running()? {
+            break;
         }
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(POLL_INTERVAL);
     }
-    let max_bytes = memory_vals
-        .iter()
-        .max()
-        .context("no memory value recorded")?;
-    vm.wait()?;
-    Ok(*max_bytes)
+
+    batch.wait_all().context("wait for instance completion")?;
+
+    Ok(peak.saturating_sub(baseline))
 }
 
-/// Returns the virtual memory size of the guest in bytes.
-fn guest_rss_bytes(pid: u32) -> Result<u64> {
-    let args = vec![
-        "--no-header".into(),
-        "-o".into(),
-        "rss".into(),
-        format!("{}", pid),
-    ];
-    let output = Command::new("ps")
-        .args(&args)
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap()
-        .wait_with_output()
-        .unwrap()
-        .stdout;
-    let status = String::from_utf8(output)
-        .unwrap()
-        .trim()
-        .to_string()
-        .parse::<u64>()
-        .unwrap();
-    if status == 0 {
-        return Err(anyhow::anyhow!("ps didn't return a valid value"));
+/// Resident memory attributed to this process's cgroup (bytes).
+fn memory_current_bytes() -> Result<u64> {
+    let dir = cgroup_dir()?;
+    ensure_dedicated_scope(&dir)?;
+    read_memory_current(&dir)
+}
+
+fn cgroup_dir() -> Result<PathBuf> {
+    let content = fs::read_to_string("/proc/self/cgroup").context("read /proc/self/cgroup")?;
+    for line in content.lines() {
+        if let Some(path) = line.strip_prefix("0::") {
+            let path = path.trim();
+            if path.is_empty() {
+                bail!(
+                    "process is in the cgroup v2 root; needs to run inside a systemd scope!"
+                );
+            }
+            return Ok(PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')));
+        }
     }
-    return Ok(status * 1024);
+    bail!("no cgroup v2 hierarchy entry in /proc/self/cgroup")
+}
+
+/// Reject session-wide cgroups where unrelated processes would pollute the measurement.
+fn ensure_dedicated_scope(cgroup_dir: &Path) -> Result<()> {
+    let name = cgroup_dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .with_context(|| format!("invalid cgroup path {}", cgroup_dir.display()))?;
+
+    if name.starts_with("run-") && name.ends_with(".scope") {
+        return Ok(());
+    }
+
+    bail!(
+        "memory-overhead must run in a dedicated systemd scope, not `{name}`; \
+         use `make bench-memory-overhead-…` or wrap with: \
+         systemd-run --user --scope -p MemoryAccounting=yes -- …"
+    )
+}
+
+fn read_memory_current(cgroup_dir: &Path) -> Result<u64> {
+    let path = cgroup_dir.join("memory.current");
+    let raw = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+    raw.trim()
+        .parse()
+        .with_context(|| format!("parse memory.current: {raw:?}"))
 }

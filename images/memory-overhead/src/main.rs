@@ -16,7 +16,7 @@ fn main() {
     }
 
     println!("Hello world!");
-    thread::sleep(Duration::from_secs(3));
+    thread::sleep(Duration::from_secs(10));
 
     #[cfg(feature = "application-shutdown")]
     helpers::power_off();

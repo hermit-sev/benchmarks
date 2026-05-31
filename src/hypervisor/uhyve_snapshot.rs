@@ -2,7 +2,7 @@ use std::ffi::CString;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::{Arc, Barrier};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use anyhow::{bail, Context, Result};
 use byte_unit::{Byte, Unit};
@@ -12,7 +12,7 @@ use uhyvelib::{
     vm::{DefaultBackend, UhyveVm},
 };
 
-use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmOutput, VmProcess};
+use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmBatch, VmOutput, VmProcess};
 
 fn params_from_spawn_opts(opts: &SpawnOpts) -> Result<Params> {
     let network = opts.network.as_ref().map(|net| match net {
@@ -79,6 +79,27 @@ fn capture_shared_snapshot(
     ))
 }
 
+/// Spawn a thread to restore a guest from a shared snapshot.
+/// The `ready` barrier signals the calling thread that the execution has started.
+fn spawn_restore_thread(
+    snapshot: Arc<Snapshot<DefaultBackend>>,
+    opts: &SpawnOpts,
+    ready: Arc<Barrier>,
+) -> JoinHandle<Result<VmOutput>> {
+    let restore = restore_options_from_spawn_opts(opts);
+    thread::spawn(move || -> Result<VmOutput> {
+        let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
+            .context("restore VM from snapshot")?;
+        ready.wait();
+        let res = vm.run(None);
+        anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
+        Ok(VmOutput {
+            _exit_code: res.code,
+            stdout: res.output,
+        })
+    })
+}
+
 #[derive(Debug)]
 pub struct UhyveSnapshotBackend {
     snapshot: Arc<Snapshot<DefaultBackend>>,
@@ -100,24 +121,29 @@ impl UhyveSnapshotBackend {
 
 impl HypervisorBackend for UhyveSnapshotBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let snapshot = Arc::clone(&self.snapshot);
-        let restore = restore_options_from_spawn_opts(opts);
-        let restore_ready = Arc::new(Barrier::new(2));
-        let restore_ready_worker = Arc::clone(&restore_ready);
-        let handle = thread::spawn(move || -> Result<VmOutput> {
-            let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
-                .context("restore VM from snapshot")?;
-            restore_ready_worker.wait();
-            let res = vm.run(None);
-            anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
-            Ok(VmOutput {
-                _exit_code: res.code,
-                stdout: res.output,
-            })
-        });
-
-        restore_ready.wait();
-
+        let ready = Arc::new(Barrier::new(2));
+        let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts, Arc::clone(&ready));
+        ready.wait();
         Ok(VmProcess::Thread(handle))
+    }
+
+    fn spawn_guests(&self, opts: &SpawnOpts, concurrency: usize) -> Result<VmBatch> {
+        if concurrency == 0 {
+            bail!("concurrency must be at least 1");
+        }
+
+        let ready = Arc::new(Barrier::new(concurrency + 1));
+        let mut vms = Vec::with_capacity(concurrency);
+        for _ in 0..concurrency {
+            let handle = spawn_restore_thread(
+                Arc::clone(&self.snapshot),
+                opts,
+                Arc::clone(&ready),
+            );
+            vms.push(VmProcess::Thread(handle));
+        }
+        ready.wait();
+
+        Ok(VmBatch { vms })
     }
 }
