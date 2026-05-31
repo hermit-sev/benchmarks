@@ -16,39 +16,15 @@ fn halt_forever() -> ! {
     }
 }
 
-/// Cloud Hypervisor ACPI PM1a at port `0x600`.
-#[cfg(feature = "cloud-hypervisor")]
+/// Firecracker and QEMU microvm have no ACPI S5; use `reboot=k` on the kernel cmdline and restart here.
 pub fn power_off() -> ! {
     flush_serial();
     unsafe {
         libc::sync();
-        libc::iopl(3);
-        use x86_64::instructions::port::Port;
-        let mut port = Port::<u16>::new(0x600);
-        let bits: u16 = (1 << 2) | (1 << 4) | (1 << 5);
-        port.write(bits);
-    }
-    halt_forever()
-}
-
-/// Firecracker has no ACPI S5; use `reboot=k` on the kernel cmdline and restart here.
-#[cfg(feature = "firecracker")]
-pub fn power_off() -> ! {
-    flush_serial();
-    unsafe {
-        libc::sync();
+        #[cfg(any(feature = "firecracker", feature = "qemu-microvm"))]
         let _ = libc::reboot(libc::RB_AUTOBOOT);
-    }
-    halt_forever()
-}
-
-/// QEMU microvm `isa-debug-exit` device.
-#[cfg(feature = "qemu-microvm")]
-pub fn power_off() -> ! {
-    flush_serial();
-    unsafe {
-        libc::sync();
-        std::arch::asm!("out dx, al", in("dx") 0xf4u16, in("al") 0u8);
+        #[cfg(feature = "cloud-hypervisor")]
+        let _ = libc::reboot(libc::RB_POWER_OFF);
     }
     halt_forever()
 }
