@@ -97,14 +97,12 @@ fn base_args(opts: &SpawnOpts) -> Result<Vec<String>> {
     Ok(args)
 }
 
-/// Cloud Hypervisor interprets unescaped hyphens in the cmdline as its own
-/// option prefixes, so escape them before passing the string through.
 fn append_cmdline(args: &mut Vec<String>, cmdline: &str) {
     if cmdline.is_empty() {
         return;
     }
     args.push("--cmdline".into());
-    args.push(cmdline.replace('-', r"\-"));
+    args.push(cmdline.into());
 }
 
 fn spawn_pvh(
