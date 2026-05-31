@@ -253,10 +253,10 @@ $(IMAGES_BUILD)/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.
 	  echo "=== $$@ is up to date ==="; \
 	else \
 	  echo "=== Building $$@ ==="; \
-	  tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
-	    cp $(ALMA_BASE_IMAGE) "$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
-	    mv -f "$$tmp" "$$@"; \
+	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
+	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
+	    mv -f "$$$$tmp" "$$@"; \
 	fi
 
 $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
@@ -265,17 +265,17 @@ $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1
 	  echo "=== $$@ is up to date ==="; \
 	else \
 	  echo "=== Building $$@ ==="; \
-	  tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
-	    cp $(ALMA_BASE_IMAGE) "$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
-	    mv -f "$$tmp" "$$@"; \
+	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
+	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
+	    mv -f "$$$$tmp" "$$@"; \
 	fi
 
 $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
 	@echo "=== Building $$@ ==="
-	tmp="$$@.tmp.$$$$" && trap 'rm -f "$$tmp"' EXIT && \
-	  qemu-img convert -O raw "$$<" "$$tmp" && \
-	  mv -f "$$tmp" "$$@"
+	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
+	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
+	  mv -f "$$$$tmp" "$$@"
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_FC) -nt $$@ ]; then \
