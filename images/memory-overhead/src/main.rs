@@ -16,7 +16,12 @@ fn main() {
     }
 
     println!("Hello world!");
-    thread::sleep(Duration::from_secs(10));
+
+    #[cfg(all(target_os = "linux", not(target_env = "musl")))]
+    const SLEEP_SECS: u64 = 25;
+    #[cfg(any(target_os = "hermit", target_env = "musl"))]
+    const SLEEP_SECS: u64 = 10;
+    thread::sleep(Duration::from_secs(SLEEP_SECS));
 
     #[cfg(feature = "application-shutdown")]
     helpers::power_off();
