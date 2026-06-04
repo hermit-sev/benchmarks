@@ -19,7 +19,7 @@ const HERMIT_GATEWAY: &str = "10.0.5.2";
 const HERMIT_IP: &str = "10.0.5.3";
 const TAP_NAME: &str = "tap10";
 const BENCH_PORT: u16 = 9975;
-const TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+const TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 pub struct NetworkThroughputReceive;
 
@@ -180,10 +180,11 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
         let remaining = (total_bytes - sent) as usize;
         let to_send = remaining.min(buf.len());
         stream
-            .write_all(&buf[..to_send])
+            .write(&buf[..to_send])
             .context("write payload to guest")?;
         sent += to_send as u64;
     }
+    stream.flush().context("flush send stream")?;
 
     stream
         .shutdown(Shutdown::Write)

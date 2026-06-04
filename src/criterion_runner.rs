@@ -204,7 +204,10 @@ where
     }
 
     let mut samples = Vec::with_capacity(iterations);
-    let mut criterion = Criterion::default().sample_size(iterations.max(25)).measurement_time(Duration::from_secs(30)).without_plots();
+    let mut criterion = Criterion::default()
+        .sample_size(iterations)
+        .measurement_time(Duration::from_secs(30))
+        .without_plots();
 
     criterion.bench_function(name, |bencher| {
         bencher.iter_custom(|iters| {
@@ -260,7 +263,7 @@ where
     let mut samples = Vec::with_capacity(iterations);
     let mut criterion = Criterion::default()
         .with_measurement(MemoryMeasurement)
-        .sample_size(iterations.max(25))
+        .sample_size(iterations)
         .measurement_time(Duration::from_secs(30))
         .without_plots();
 
@@ -307,7 +310,7 @@ where
     let mut samples = Vec::with_capacity(iterations);
     let mut criterion = Criterion::default()
         .with_measurement(ThroughputMeasurement)
-        .sample_size(iterations.max(25))
+        .sample_size(iterations)
         .measurement_time(Duration::from_secs(30))
         .without_plots();
 

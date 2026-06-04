@@ -25,7 +25,7 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
 
     let mut stream = TcpStream::connect(v[0]).expect("Can't connect to host");
 
-    let buf = vec![123u8; 64 * 1024]; // Bytes without meaning
+    let buf = vec![123u8; 512 * 1024]; // Bytes without meaning
     let mut sent: u64 = 0;
 
     let start = Instant::now();
@@ -33,9 +33,10 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
     while sent < total_bytes {
         let remaining = (total_bytes - sent) as usize;
         let to_send = remaining.min(buf.len());
-        stream.write_all(&buf[..to_send]).unwrap();
+        stream.write(&buf[..to_send]).unwrap();
         sent += to_send as u64;
     }
+    stream.flush().unwrap();
 
     stream.shutdown(Shutdown::Write).unwrap();
     let elapsed = start.elapsed();
