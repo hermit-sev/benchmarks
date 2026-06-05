@@ -401,6 +401,9 @@ prep_start = time.perf_counter()
 prepare_work(work)
 prep_time = time.perf_counter() - prep_start
 
+print("")
+print("")
+
 if "HERMIT_SNAPSHOT" in environ:
     from _hermit import snapshot
     print("Calling snapshot() from bench.py")
