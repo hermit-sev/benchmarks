@@ -10,10 +10,6 @@ Environment=PYTHONHOME=/python-root
 Environment=PYTHONPATH=/python-root/lib/python3.11/site-packages
 StandardOutput=journal+console
 StandardError=journal+console
-ExecStartPre=-/bin/sh -c 'echo "=== ls -l /python-root ==="; ls -l /python-root 2>&1; echo "=== ls -l /python-root/bin ==="; ls -l /python-root/bin 2>&1'
-ExecStartPre=-/bin/sh -c 'echo "[benchmark] python binary:"; file /python-root/bin/python3.11 2>&1; ldd /python-root/bin/python3.11 2>&1'
-ExecStartPre=-/bin/sh -c 'echo "[benchmark] python -V:"; /python-root/bin/python3.11 -V 2>&1; echo "exit=$?"'
-ExecStartPre=-/bin/sh -c 'echo "[benchmark] import numpy:"; /python-root/bin/python3.11 -c "import sys; print(sys.executable); import numpy; print(numpy.__version__)" 2>&1; echo "exit=$?"'
 ExecStart=/bin/sh -exc 'echo "[benchmark] bench.py"; exec /python-root/bin/python3.11 /python-root/bench.py'
 ExecStopPost=/usr/bin/systemctl --no-block reboot
 
