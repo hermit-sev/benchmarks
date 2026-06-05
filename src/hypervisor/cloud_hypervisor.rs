@@ -102,7 +102,11 @@ fn append_cmdline(args: &mut Vec<String>, cmdline: &str) {
         return;
     }
     args.push("--cmdline".into());
-    args.push(cmdline.into());
+    if cmdline.chars().nth(0).unwrap() == '-' {
+        args.push(format!("\\{cmdline}"));
+    } else {
+        args.push(cmdline.into());
+    }
 }
 
 fn spawn_pvh(
