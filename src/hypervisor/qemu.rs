@@ -6,8 +6,8 @@ use anyhow::{bail, Context, Result};
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args_microvm, GuestImage, HypervisorBackend, SpawnOpts,
-    VmProcess,
+    linux_setenv_tokens, minimal_linux_boot_args_microvm, virtiofsd::{self, virtiofs_tag},
+    GuestImage, HypervisorBackend, SpawnOpts, VmProcess, vm_process,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -50,7 +50,8 @@ impl HypervisorBackend for QemuBackend {
                 let loader = opts.loader.as_ref().ok_or_else(|| {
                     anyhow::anyhow!("--loader is required when running Hermit on QEMU")
                 })?;
-                spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output)
+                let cleanup = append_virtiofs_pci(&mut base_args, opts)?;
+                spawn_hermit_image(base_args, app, Some(loader), opts.capture_guest_output, cleanup)
             }
             GuestImage::LinuxImage {
                 disk,
@@ -155,7 +156,8 @@ impl HypervisorBackend for QemuMicrovmBackend {
                         "--loader is not supported when running Hermit on QEMU MicroVM"
                     ));
                 }
-                spawn_hermit_image(base_args, app, None, opts.capture_guest_output)
+                let cleanup = append_virtiofs_mmio(&mut base_args, opts)?;
+                spawn_hermit_image(base_args, app, None, opts.capture_guest_output, cleanup)
             }
 
             GuestImage::LinuxImage { disk, .. } => {
@@ -252,15 +254,42 @@ fn args_append_hermit_image(args: &mut Vec<String>, app: &Path, loader: Option<&
     }
 }
 
+fn append_virtiofs_pci(
+    args: &mut Vec<String>,
+    opts: &SpawnOpts,
+) -> Result<Option<virtiofsd::VirtiofsdCleanup>> {
+    let Some(mount) = &opts.app_folder else {
+        return Ok(None);
+    };
+    let tag = virtiofs_tag(mount)?;
+    let session = virtiofsd::VirtiofsdSession::start(mount)?;
+    session.append_qemu_pci(args, tag, opts.memory_mb);
+    Ok(Some(session.into_cleanup()))
+}
+
+fn append_virtiofs_mmio(
+    args: &mut Vec<String>,
+    opts: &SpawnOpts,
+) -> Result<Option<virtiofsd::VirtiofsdCleanup>> {
+    let Some(mount) = &opts.app_folder else {
+        return Ok(None);
+    };
+    let tag = virtiofs_tag(mount)?;
+    let session = virtiofsd::VirtiofsdSession::start(mount)?;
+    session.append_qemu_mmio(args, tag, opts.memory_mb);
+    Ok(Some(session.into_cleanup()))
+}
+
 fn spawn_hermit_image(
     args: Vec<String>,
     app: &Path,
     loader: Option<&Path>,
     capture_guest_output: bool,
+    cleanup: Option<virtiofsd::VirtiofsdCleanup>,
 ) -> Result<VmProcess> {
     let mut args = args;
     args_append_hermit_image(&mut args, app, loader);
-    spawn_qemu(&args, capture_guest_output)
+    spawn_qemu(&args, capture_guest_output, cleanup)
 }
 
 fn spawn_linux_image(
@@ -279,7 +308,7 @@ fn spawn_linux_image(
         Transport::Pci => args.push("virtio-blk-pci,drive=disk0,disable-legacy=on".into()),
         Transport::Mmio => args.push("virtio-blk-device,drive=disk0".into()),
     }
-    spawn_qemu(&args, capture_guest_output)
+    spawn_qemu(&args, capture_guest_output, None)
 }
 
 /// Direct kernel/initrd boot from a Linux disk image. The drive is attached
@@ -310,7 +339,7 @@ fn spawn_linux_image_direct(
         Transport::Pci => args.push("virtio-blk-pci,drive=disk0,disable-legacy=on".into()),
         Transport::Mmio => args.push("virtio-blk-device,drive=disk0".into()),
     }
-    spawn_qemu(&args, capture_guest_output)
+    spawn_qemu(&args, capture_guest_output, None)
 }
 
 fn spawn_linux_elf(
@@ -325,10 +354,14 @@ fn spawn_linux_elf(
         args.push("-initrd".into());
         args.push(path_display(initramfs));
     }
-    spawn_qemu(&args, capture_guest_output)
+    spawn_qemu(&args, capture_guest_output, None)
 }
 
-fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> {
+fn spawn_qemu(
+    args: &[String],
+    capture_guest_output: bool,
+    cleanup: Option<virtiofsd::VirtiofsdCleanup>,
+) -> Result<VmProcess> {
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args(args);
     if capture_guest_output {
@@ -337,7 +370,7 @@ fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> 
         cmd.stdout(Stdio::null());
     }
     let child = cmd.spawn().context("spawn qemu-system-x86_64")?;
-    Ok(VmProcess::Process(child))
+    Ok(vm_process(child, cleanup))
 }
 
 pub(crate) fn path_display(path: &Path) -> String {

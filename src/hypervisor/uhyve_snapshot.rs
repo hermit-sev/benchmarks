@@ -7,7 +7,7 @@ use std::thread::{self, JoinHandle};
 use anyhow::{bail, Context, Result};
 use byte_unit::{Byte, Unit};
 use uhyvelib::{
-    params::{FileSandboxMode, NetworkMode, Output, Params},
+    params::{EnvVars, FileSandboxMode, NetworkMode, Output, Params},
     snapshot::{GuestSnapshotStore, RestoreOptions, Snapshot, SnapshotOptions},
     vm::{DefaultBackend, UhyveVm},
 };
@@ -25,6 +25,19 @@ fn params_from_spawn_opts(opts: &SpawnOpts) -> Result<Params> {
         Output::None
     };
 
+    let file_mapping = opts
+        .app_folder
+        .as_ref()
+        .map(|m| vec![m.uhyve_mapping()])
+        .unwrap_or_default();
+
+    let env = if opts.guest_env.is_empty() {
+        EnvVars::default()
+    } else {
+        let vars: Vec<&str> = opts.guest_env.iter().map(String::as_str).collect();
+        EnvVars::try_from(vars.as_slice()).map_err(|e| anyhow::anyhow!("invalid guest_env: {e}"))?
+    };
+
     Ok(Params {
         cpu_count: (opts.nr_cpus as u32)
             .try_into()
@@ -40,6 +53,8 @@ fn params_from_spawn_opts(opts: &SpawnOpts) -> Result<Params> {
         file_isolation: FileSandboxMode::None,
         network,
         kernel_args: opts.kernel_args.clone(),
+        file_mapping,
+        env,
         ..Default::default()
     })
 }

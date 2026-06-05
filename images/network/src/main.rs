@@ -33,8 +33,7 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
     while sent < total_bytes {
         let remaining = (total_bytes - sent) as usize;
         let to_send = remaining.min(buf.len());
-        stream.write(&buf[..to_send]).unwrap();
-        sent += to_send as u64;
+        sent += stream.write(&buf[..to_send]).unwrap() as u64;
     }
     stream.flush().unwrap();
 

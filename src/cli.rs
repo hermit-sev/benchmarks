@@ -136,6 +136,8 @@ impl BenchArgs {
             loader: self.loader.clone(),
             network: None,
             kernel_args: Vec::new(),
+            app_folder: None,
+            guest_env: Vec::new(),
             capture_guest_output: false,
             ip_addr: None,
         })

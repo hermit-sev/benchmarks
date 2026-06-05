@@ -4,6 +4,7 @@ mod libkrun;
 mod qemu;
 mod uhyve;
 mod uhyve_snapshot;
+mod virtiofsd;
 
 use std::fmt::Debug;
 use std::fs;
@@ -111,6 +112,22 @@ pub enum NetworkConfig {
     Tap { name: String },
 }
 
+/// Host directory tree mounted into the guest at runtime (Hermit uhyve / virtio-fs).
+#[derive(Debug, Clone)]
+pub struct AppFolderMount {
+    pub host_dir: PathBuf,
+    pub guest_dir: String,
+    /// virtio-fs tag for vhost-user-fs (Hermit QEMU / Cloud Hypervisor).
+    pub virtiofs_tag: Option<String>,
+}
+
+impl AppFolderMount {
+    /// `host_dir:guest_dir` for uhyve `--file-mapping`.
+    pub fn uhyve_mapping(&self) -> String {
+        format!("{}:{}", self.host_dir.display(), self.guest_dir)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SpawnOpts {
     pub hypervisor_bin: Option<PathBuf>,
@@ -122,6 +139,10 @@ pub struct SpawnOpts {
     pub network: Option<NetworkConfig>,
     /// Arguments forwarded to the guest kernel
     pub kernel_args: Vec<String>,
+    /// Runtime host→guest directory mount (Hermit only; Linux images bake the tree in).
+    pub app_folder: Option<AppFolderMount>,
+    /// Guest env vars for uhyve (`KEY=value`); used by snapshot capture, not restore.
+    pub guest_env: Vec<String>,
     /// Capture guest serial output into a buffer.
     pub capture_guest_output: bool,
     pub ip_addr: Option<String>,
@@ -133,8 +154,23 @@ pub struct VmOutput {
 }
 
 pub enum VmProcess {
-    Process(Child),
+    Process {
+        child: Child,
+        /// e.g. virtiofsd, torn down after the guest exits
+        cleanup: Option<virtiofsd::VirtiofsdCleanup>,
+    },
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
+}
+
+pub(crate) fn vm_process(child: Child, cleanup: Option<virtiofsd::VirtiofsdCleanup>) -> VmProcess {
+    VmProcess::Process { child, cleanup }
+}
+
+fn kill_cleanup(mut cleanup: Option<virtiofsd::VirtiofsdCleanup>) {
+    if let Some(mut cleanup) = cleanup.take() {
+        let _ = cleanup.child.kill();
+        let _ = cleanup.child.wait();
+    }
 }
 
 fn enlarge_pipe_buffer(fd: std::os::unix::io::RawFd) {
@@ -148,13 +184,14 @@ impl VmProcess {
     pub fn wait(self) -> Result<VmOutput> {
         let pid = self.pid();
         let result = match self {
-            VmProcess::Process(mut child) => {
+            VmProcess::Process { mut child, cleanup } => {
                 let stdout = child.stdout.take();
                 if let Some(stdout) = stdout.as_ref() {
                     use std::os::unix::io::AsRawFd;
                     enlarge_pipe_buffer(stdout.as_raw_fd());
                 }
                 let status = child.wait().context("wait for guest process")?;
+                kill_cleanup(cleanup);
                 let stdout = stdout.map(stdout_to_string).transpose()?;
                 Ok(VmOutput {
                     _exit_code: status.code().unwrap_or(-1),
@@ -174,10 +211,12 @@ impl VmProcess {
     /// Returns whether the guest has exited (non-blocking).
     pub fn is_finished(&mut self) -> Result<bool> {
         match self {
-            VmProcess::Process(child) => match child.try_wait().context("poll guest process")? {
-                Some(_) => Ok(true),
-                None => Ok(false),
-            },
+            VmProcess::Process { child, .. } => {
+                match child.try_wait().context("poll guest process")? {
+                    Some(_) => Ok(true),
+                    None => Ok(false),
+                }
+            }
             VmProcess::Thread(handle) => Ok(handle.is_finished()),
         }
     }
@@ -185,7 +224,7 @@ impl VmProcess {
     /// OS process id when the guest runs as a child process.
     pub fn pid(&self) -> Option<u32> {
         match self {
-            VmProcess::Process(child) => Some(child.id()),
+            VmProcess::Process { child, .. } => Some(child.id()),
             VmProcess::Thread(_) => None,
         }
     }

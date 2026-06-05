@@ -9,7 +9,7 @@ use crate::hypervisor::NetworkConfig;
 
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args, tap_mac, GuestImage, HypervisorBackend,
-    SpawnOpts, VmProcess,
+    SpawnOpts, VmProcess, vm_process,
 };
 
 #[derive(Debug)]
@@ -28,7 +28,14 @@ impl FirecrackerBackend {
 
     fn vm_config(opts: &SpawnOpts) -> Result<VmConfig> {
         let (kernel, initrd, drives, boot_args) = match &opts.guest {
-            GuestImage::HermitImage(path) => (path.clone(), None, None, opts.kernel_args.join(" ")),
+            GuestImage::HermitImage(path) => {
+                if opts.app_folder.is_some() {
+                    bail!(
+                        "firecracker Hermit has no virtio-fs"
+                    );
+                }
+                (path.clone(), None, None, opts.kernel_args.join(" "))
+            }
             GuestImage::KernelAndInitrd { kernel, initramfs } => (
                 kernel.clone(),
                 initramfs.clone(),
@@ -150,7 +157,7 @@ impl HypervisorBackend for FirecrackerBackend {
             )
         })?;
 
-        Ok(VmProcess::Process(child))
+        Ok(vm_process(child, None))
     }
 }
 

@@ -2,7 +2,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmProcess};
+use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmProcess, vm_process};
 
 #[derive(Debug)]
 pub struct UhyveBackend {
@@ -29,6 +29,10 @@ impl HypervisorBackend for UhyveBackend {
                 cmd.arg("-c").arg(opts.nr_cpus.to_string());
                 cmd.arg("--file-isolation=none");
                 cmd.arg("--no-aslr");
+
+                if let Some(mount) = &opts.app_folder {
+                    cmd.arg("--file-mapping").arg(mount.uhyve_mapping());
+                }
 
                 if let Some(net) = &opts.network {
                     cmd.arg("-n").arg(match net {
@@ -57,7 +61,7 @@ impl HypervisorBackend for UhyveBackend {
                     )
                 })?;
 
-                Ok(VmProcess::Process(child))
+                Ok(vm_process(child, None))
             }
             GuestImage::LinuxImage { .. } => bail!("uhyve does not support Linux disk images"),
             GuestImage::KernelAndInitrd { .. } => bail!("uhyve does not support linux-elf boot"),

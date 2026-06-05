@@ -5,8 +5,9 @@ use std::{path::Path, process::Stdio};
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args, tap_mac, GuestImage, HypervisorBackend,
-    SpawnOpts, VmProcess,
+    linux_setenv_tokens, minimal_linux_boot_args, tap_mac,
+    virtiofsd::{self, virtiofs_tag},
+    vm_process, GuestImage, HypervisorBackend, SpawnOpts, VmProcess,
 };
 
 #[derive(Debug)]
@@ -14,11 +15,12 @@ pub struct CloudHypervisorBackend;
 
 impl HypervisorBackend for CloudHypervisorBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let args = base_args(opts)?;
+        let mut args = base_args(opts)?;
         match &opts.guest {
             GuestImage::HermitImage(app) => {
                 let cmdline = opts.kernel_args.join(" ");
-                spawn_pvh(args, app, &cmdline, opts.capture_guest_output)
+                let cleanup = append_virtiofs(&mut args, opts)?;
+                spawn_pvh(args, app, &cmdline, opts.capture_guest_output, cleanup)
             }
             GuestImage::LinuxImage {
                 disk,
@@ -65,6 +67,27 @@ impl HypervisorBackend for CloudHypervisorBackend {
             }
         }
     }
+}
+
+fn append_virtiofs(
+    args: &mut Vec<String>,
+    opts: &SpawnOpts,
+) -> Result<Option<virtiofsd::VirtiofsdCleanup>> {
+    let Some(mount) = &opts.app_folder else {
+        return Ok(None);
+    };
+    let tag = virtiofs_tag(mount)?;
+    let session = virtiofsd::VirtiofsdSession::start(mount)?;
+    args.push("--fs".into());
+    args.push(session.cloud_hypervisor_fs_arg(tag));
+    if let Some(idx) = args.iter().position(|a| a == "--memory") {
+        if let Some(mem) = args.get_mut(idx + 1) {
+            if !mem.contains("shared=on") {
+                mem.push_str(",shared=on");
+            }
+        }
+    }
+    Ok(Some(session.into_cleanup()))
 }
 
 fn base_args(opts: &SpawnOpts) -> Result<Vec<String>> {
@@ -114,11 +137,12 @@ fn spawn_pvh(
     app: &Path,
     cmdline: &str,
     capture_guest_output: bool,
+    cleanup: Option<virtiofsd::VirtiofsdCleanup>,
 ) -> Result<VmProcess> {
     append_cmdline(&mut args, cmdline);
     args.push("--kernel".into());
     args.push(app.to_string_lossy().into_owned());
-    spawn(&args, capture_guest_output, "pvh")
+    spawn(&args, capture_guest_output, "pvh", cleanup)
 }
 
 fn spawn_linux_disk(
@@ -138,7 +162,7 @@ fn spawn_linux_disk(
     }
     args.push("--disk".into());
     args.push(format!("path={},readonly=on", disk.to_string_lossy()));
-    spawn(&args, capture_guest_output, "linux-disk")
+    spawn(&args, capture_guest_output, "linux-disk", None)
 }
 
 fn spawn_linux_elf(
@@ -155,10 +179,15 @@ fn spawn_linux_elf(
         args.push("--initramfs".into());
         args.push(initramfs.to_string_lossy().into_owned());
     }
-    spawn(&args, capture_guest_output, "linux-initrd")
+    spawn(&args, capture_guest_output, "linux-initrd", None)
 }
 
-fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmProcess> {
+fn spawn(
+    args: &[String],
+    capture_guest_output: bool,
+    label: &str,
+    cleanup: Option<virtiofsd::VirtiofsdCleanup>,
+) -> Result<VmProcess> {
     let child = Command::new("./cloud-hypervisor-static")
         .args(args)
         .stdout(if capture_guest_output {
@@ -169,5 +198,5 @@ fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmP
         .stderr(Stdio::null()) // cloud-hypervisor warns about already present tap devices -> ignore stderr
         .spawn()
         .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))?;
-    Ok(VmProcess::Process(child))
+    Ok(vm_process(child, cleanup))
 }

@@ -179,10 +179,9 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
     while sent < total_bytes {
         let remaining = (total_bytes - sent) as usize;
         let to_send = remaining.min(buf.len());
-        stream
+        sent += stream
             .write(&buf[..to_send])
-            .context("write payload to guest")?;
-        sent += to_send as u64;
+            .context("write payload to guest")? as u64;
     }
     stream.flush().context("flush send stream")?;
 
@@ -235,7 +234,9 @@ fn host_receive(bind_addr: &str) -> Result<()> {
     let mut buf = vec![0u8; 8192];
     let mut received = 0u64;
     loop {
-        let n = stream.read(&mut buf).context(format!("read from guest failed after {received} bytes. timed out?"))?;
+        let n = stream.read(&mut buf).context(format!(
+            "read from guest failed after {received} bytes. timed out?"
+        ))?;
         if n == 0 {
             break;
         }
