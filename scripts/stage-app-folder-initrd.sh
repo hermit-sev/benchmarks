@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage a minimal-Linux initramfs root: PID-1 shim and application folder tree.
 #
-# Usage: stage-app-folder-initrd.sh <shim-binary> <app-folder-dir> <stage-dir> <guest-mount-name>
+# Usage: stage-minimal-linux-init-shimrd.sh <shim-binary> <app-folder-dir> <stage-dir> <guest-mount-name>
 #   guest-mount-name — directory under stage (e.g. python-root → /python-root in the initramfs)
 
 set -euo pipefail
@@ -19,14 +19,13 @@ if [[ ! -d "$app_folder_src" ]]; then
 	echo "$0: application folder not found: $app_folder_src" >&2
 	exit 1
 fi
+if [[ ! -e "$app_folder_src/bin" ]]; then
+	echo "$0: application folder missing bin/: $app_folder_src" >&2
+	exit 1
+fi
 if [[ -z "$guest_mount" || "$guest_mount" == /* ]]; then
 	echo "$0: guest-mount-name must be a relative path segment (e.g. python-root)" >&2
 	exit 1
-fi
-
-# build.sh --outdir may leave app-folder-linux/python-root/; use the inner tree.
-if [[ -d "$app_folder_src/$guest_mount" && ! -e "$app_folder_src/bin" ]]; then
-	app_folder_src="$app_folder_src/$guest_mount"
 fi
 
 mkdir -p "$stage"

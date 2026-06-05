@@ -3,27 +3,33 @@ set -e
 
 CONTAINER_RUNTIME=${CONTAINER_RUNTIME:-podman}
 
-PLATFORM=hermit
 USE_HERMIT=false
 USE_LINUX=false
 SNAPSHOT=false
 OUTDIR=""
+LIBHERMIT=""
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--hermit)
 		USE_HERMIT=true
-		PLATFORM=hermit
 		shift
 		;;
 	--linux)
 		USE_LINUX=true
-		PLATFORM=linux
 		shift
 		;;
 	--snapshot)
 		SNAPSHOT=true
 		shift
+		;;
+	--libhermit)
+		if [[ -z "${2:-}" ]]; then
+			echo "$0: --libhermit requires a filename" >&2
+			exit 1
+		fi
+		LIBHERMIT="$2"
+		shift 2
 		;;
 	--outdir)
 		if [[ -z "${2:-}" ]]; then
@@ -34,7 +40,7 @@ while [[ $# -gt 0 ]]; do
 		shift 2
 		;;
 	*)
-		echo "Usage: $0 [--hermit|--linux] [--snapshot] [--outdir PATH]" >&2
+		echo "Usage: $0 (--hermit|--linux) [--snapshot] [--libhermit FILE] [--outdir PATH]" >&2
 		exit 1
 		;;
 	esac
@@ -45,53 +51,55 @@ if $USE_HERMIT && $USE_LINUX; then
 	exit 1
 fi
 
+if ! $USE_HERMIT && ! $USE_LINUX; then
+	echo "$0: specify --hermit or --linux" >&2
+	exit 1
+fi
+
 if [[ -n "$OUTDIR" && "${OUTDIR: -1}" != "/" ]]; then
 	OUTDIR="${OUTDIR}/"
 fi
 
-if $SNAPSHOT && [[ "$PLATFORM" != hermit ]]; then
+if $SNAPSHOT && ! $USE_HERMIT; then
 	echo "$0: --snapshot is only supported with --hermit" >&2
 	exit 1
 fi
 
-case "$PLATFORM" in
-hermit)
-	if $SNAPSHOT; then
-		DOCKERFILE=numpy-hermit-arch.dockerfile
-		IMAGE=hermit-snapshot-python-numpy
-		TARGET=hermit_snapshot_python_numpy
-	else
-		DOCKERFILE=numpy-hermit-arch.dockerfile
-		IMAGE=hermit-python-numpy
-		TARGET=hermit_python_numpy
+if $USE_HERMIT; then
+	if [[ -z "$LIBHERMIT" ]]; then
+		echo "$0: --libhermit is required with --hermit" >&2
+		exit 1
 	fi
-	;;
-linux)
+	if [[ ! -f "$LIBHERMIT" ]]; then
+		echo "$0: $LIBHERMIT not found (build libhermit first)" >&2
+		exit 1
+	fi
+
+	if $SNAPSHOT; then
+		IMAGE=hermit-snapshot-python-numpy
+		PYTHON_VARIANT=hermit-snapshot
+	else
+		IMAGE=hermit-python-numpy
+		PYTHON_VARIANT=hermit
+	fi
+	DOCKERFILE=numpy-hermit-arch.dockerfile
+	TARGET=hermit_python_numpy
+	build_args=(--build-arg "LIBHERMIT=${LIBHERMIT}" --build-arg "PYTHON_VARIANT=${PYTHON_VARIANT}")
+else
 	DOCKERFILE=numpy-linux.dockerfile
 	IMAGE=linux-python-numpy
 	TARGET=python_numpy
-	;;
-esac
+	build_args=()
+fi
 
-# With --outdir, install the container tree directly into that directory (no extra python-root/ level).
 if [[ -n "$OUTDIR" ]]; then
 	PYTHON_ROOT="${OUTDIR%/}"
 else
-	if [[ "$PLATFORM" == hermit ]] && $SNAPSHOT; then
-		PYTHON_ROOT="python-root-snapshot"
-	else
-		PYTHON_ROOT="python-root"
-	fi
-fi
-
-LIBHERMIT="${LIBHERMIT:-libhermit.a}"
-if [[ ! -f "$LIBHERMIT" ]]; then
-	echo "$0: $LIBHERMIT not found (build libhermit first)" >&2
+	echo "$0: --outdir is required" >&2
 	exit 1
 fi
-cp "$LIBHERMIT" libhermit.a
 
-${CONTAINER_RUNTIME} build -f "$DOCKERFILE" -t "$IMAGE" --target "$TARGET" .
+${CONTAINER_RUNTIME} build -f "$DOCKERFILE" -t "$IMAGE" --target "$TARGET" "${build_args[@]}" .
 cid=$(${CONTAINER_RUNTIME} create "$IMAGE")
 rm -rf "$PYTHON_ROOT"
 mkdir -p "$PYTHON_ROOT"

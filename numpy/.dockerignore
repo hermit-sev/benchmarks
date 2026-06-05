@@ -1,0 +1,8 @@
+# Stale single-name copy and old directory layouts
+**/libhermit.a
+libhermit/
+libhermit-pvh/
+
+# Build outputs and docker extract dirs
+hermit-rs/kernel/target/
+python-root*/

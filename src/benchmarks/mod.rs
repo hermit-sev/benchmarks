@@ -7,8 +7,7 @@ mod hello_world_duration;
 mod memory_overhead;
 mod nw_boot;
 mod network_throughput;
-mod python_roundtrip;
-mod python_spawn;
+mod python;
 mod scaling;
 
 pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
@@ -16,7 +15,7 @@ pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
     use memory_overhead::MemoryOverhead;
     use nw_boot::NwBoot;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
-    use python_roundtrip::PythonRoundtrip;
+    use python::PythonRoundtrip;
     use scaling::Scaling;
 
     match args.benchmark {

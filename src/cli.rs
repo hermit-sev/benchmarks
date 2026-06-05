@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 
-use crate::hypervisor::{from_platform, GuestImage, HypervisorBackend, Platform, SpawnOpts};
+use crate::hypervisor::{from_platform, AppFolderMount, GuestImage, HypervisorBackend, Platform, SpawnOpts};
 use clap::{Parser, Subcommand};
 
 pub use crate::benchmarks::BenchmarkKind;
@@ -56,6 +56,10 @@ pub struct RunArgs {
 
     #[arg(long)]
     pub hypervisor_bin: Option<PathBuf>,
+
+    /// Host directory mounted into the Hermit guest via virtio-fs.
+    #[arg(long)]
+    pub app_folder_host: Option<PathBuf>,
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -72,6 +76,7 @@ pub struct BenchArgs {
     pub kernel: Option<PathBuf>,
     pub initramfs: Option<PathBuf>,
     pub hypervisor_bin: Option<PathBuf>,
+    pub app_folder_host: Option<PathBuf>,
     pub concurrency: usize,
 }
 
@@ -87,6 +92,7 @@ impl BenchArgs {
             kernel: run.kernel.clone(),
             initramfs: run.initramfs.clone(),
             hypervisor_bin: run.hypervisor_bin.clone(),
+            app_folder_host: run.app_folder_host.clone(),
             concurrency,
         }
     }
@@ -128,6 +134,12 @@ impl BenchArgs {
             }
         }
 
+        let app_folder = self.app_folder_host.as_ref().map(|host_dir| AppFolderMount {
+            host_dir: host_dir.clone(),
+            guest_dir: "/python-root".into(),
+            virtiofs_tag: Some("python-root".into()),
+        });
+
         Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),
             nr_cpus: 1,
@@ -136,7 +148,7 @@ impl BenchArgs {
             loader: self.loader.clone(),
             network: None,
             kernel_args: Vec::new(),
-            app_folder: None,
+            app_folder,
             guest_env: Vec::new(),
             capture_guest_output: false,
             ip_addr: None,

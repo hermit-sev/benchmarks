@@ -6,6 +6,6 @@ members = [
     "nw-boot",
     "memory-overhead",
     "minimal-linux-setup",
-    "app-folder-init",
+    "minimal-linux-init-shim",
 ]
 resolver = "2"

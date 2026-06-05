@@ -23,12 +23,7 @@ TYPES1 = [
 ]
 
 
-if "HERMIT_SNAPSHOT" in environ:
-    from _hermit import snapshot
-    print("Calling snapshot() from bench.py")
-    snapshot()
-    start = time.perf_counter()
-    print("snapshot() returned from bench.py")
+import_time = time.perf_counter() - start
 
 @lru_cache(typed=True)
 def get_values():
@@ -314,7 +309,7 @@ class MatmulStrided(Benchmark):
         return np.matmul(self.a1, self.a2)
 
 
-STRESS_DURATION = 0.006
+STRESS_DURATION = 0.01
 
 BENCHES = [
     LinalgSmallArrays(),
@@ -381,33 +376,42 @@ def _invoke(method, params):
         method(params)
 
 
-def run_stress(duration=STRESS_DURATION):
-    work = _build_work_items()
+def prepare_work(work):
     prepared = {}
-    prep_time = 0.0
+    for bench, method, params in work:
+        _ensure_setup(bench, params, prepared)
 
+
+def run_stress(work, duration=STRESS_DURATION):
     t0 = time.perf_counter()
     ops = 0
     i = 0
+    n = len(work)
     while time.perf_counter() - t0 < duration:
-        bench, method, params = work[i % len(work)]
-        key = (id(bench), params)
-        if key not in prepared:
-            prep_start = time.perf_counter()
-            _ensure_setup(bench, params, prepared)
-            prep_time += time.perf_counter() - prep_start
+        bench, method, params = work[i % n]
         _invoke(method, params)
         ops += 1
         i += 1
-    return time.perf_counter() - t0, ops, prep_time
+    return time.perf_counter() - t0, ops
 
+
+work = _build_work_items()
+
+prep_start = time.perf_counter()
+prepare_work(work)
+prep_time = time.perf_counter() - prep_start
+
+if "HERMIT_SNAPSHOT" in environ:
+    from _hermit import snapshot
+    print("Calling snapshot() from bench.py")
+    snapshot()
+    print("snapshot() returned from bench.py")
 
 print("-" * 30)
 print("Workload, Duration (s), Operations")
-stress_start = time.perf_counter()
-elapsed, operations, prep_time = run_stress()
+elapsed, operations = run_stress(work)
 print(f"Linalg stress, {elapsed:.6f}, {operations}")
+print(f"Import time: {import_time:.6f}s")
 print(f"Prep time: {prep_time:.6f}s")
-print(f"Import time: {stress_start - start:.6f}s")
 print(f"Total time: {time.perf_counter() - start:.6f}s")
 print("-" * 30)

@@ -46,9 +46,9 @@ if [[ -n "$app_folder" ]]; then
 		echo "$0: application folder not found: $app_folder" >&2
 		exit 1
 	fi
-	# build.sh --outdir may leave app-folder-linux/python-root/; use the inner tree.
-	if [[ -d "$app_folder/python-root" && ! -e "$app_folder/bin" ]]; then
-		app_folder="$app_folder/python-root"
+	if [[ ! -e "$app_folder/bin" ]]; then
+		echo "$0: application folder missing bin/: $app_folder" >&2
+		exit 1
 	fi
 
 	stage=$(mktemp -d)

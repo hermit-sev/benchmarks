@@ -1,0 +1,18 @@
+# Transient libhermit copies for docker build context (canonical artifacts: images/build/python/)
+libhermit.a
+libhermit-*.a
+libhermit/
+libhermit-pvh/
+
+# Makefile symlink into images/hermit-loader-x86_64
+x86_64-hermit-loader-x86_64
+
+# Docker extract / legacy local output dirs
+python-root*/
+linux-python-root/
+
+# Hermit kernel build (submodule has its own .gitignore; cover nested target/)
+hermit-rs/kernel/target/
+
+# Local bench.py cache
+__pycache__/

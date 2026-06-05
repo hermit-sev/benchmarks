@@ -129,8 +129,9 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 numpy/x86_64-hermit-loader-x86_64: images/hermit-loader-x86_64
 	ln -s $(abspath $<) $@
 
-NUMPY_LIBHERMIT_UHYVE := numpy/libhermit/libhermit.a
-NUMPY_LIBHERMIT_PVH := numpy/libhermit-pvh/libhermit.a
+PYTHON_BUILD := $(IMAGES_BUILD)/python
+NUMPY_LIBHERMIT_UHYVE := $(PYTHON_BUILD)/libhermit-uhyve.a
+NUMPY_LIBHERMIT_PVH := $(PYTHON_BUILD)/libhermit-pvh.a
 
 $(NUMPY_LIBHERMIT_UHYVE):
 	@mkdir -p $(dir $@)
@@ -145,36 +146,48 @@ $(NUMPY_LIBHERMIT_PVH):
 	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock --release
 	cp numpy/hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
-$(IMAGES_BUILD)/python-root-hermit/.stamp: $(NUMPY_LIBHERMIT_UHYVE) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
-	@mkdir -p $(dir $@)
-	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --outdir ../$(dir $@)
-	@touch $@
+# $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)  $(3)=build.sh extra flags
+define PYTHON_HERMIT_ROOT
+$(PYTHON_BUILD)/root-$(1)/.stamp: $(PYTHON_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
+	@mkdir -p $$(dir $$@)
+	cp $(PYTHON_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
+	cd numpy && ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
+	  --outdir ../$(PYTHON_BUILD)/root-$(1)
+	@touch $$@
+endef
 
-$(IMAGES_BUILD)/python-root-hermit-snapshot/.stamp: $(NUMPY_LIBHERMIT_UHYVE) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
-	@mkdir -p $(dir $@)
-	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --snapshot --outdir ../$(dir $@)
-	@touch $@
-
-$(IMAGES_BUILD)/python-root-hermit-pvh/.stamp: $(NUMPY_LIBHERMIT_PVH) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
-	@mkdir -p $(dir $@)
-	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --outdir ../$(dir $@)
-	@touch $@
+$(eval $(call PYTHON_HERMIT_ROOT,hermit,uhyve,))
+$(eval $(call PYTHON_HERMIT_ROOT,hermit-snapshot,uhyve,--snapshot))
+$(eval $(call PYTHON_HERMIT_ROOT,hermit-pvh,pvh,))
 
 # Symlinks so BENCHMARK(python,…) Hermit targets use the numpy-built ELF/tree.
-$(IMAGES_BUILD)/python-uhyve-hermit: $(IMAGES_BUILD)/python-root-hermit/.stamp
+$(IMAGES_BUILD)/python-uhyve-hermit: $(PYTHON_BUILD)/root-hermit/.stamp
 	@mkdir -p $(dir $@)
-	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-snapshot-hermit: $(IMAGES_BUILD)/python-root-hermit-snapshot/.stamp
+$(IMAGES_BUILD)/python-snapshot-hermit: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
 	@mkdir -p $(dir $@)
-	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-snapshot)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-hermit-pvh: $(IMAGES_BUILD)/python-root-hermit-pvh/.stamp
+$(IMAGES_BUILD)/python-hermit-pvh: $(PYTHON_BUILD)/root-hermit-pvh/.stamp
 	@mkdir -p $(dir $@)
-	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-pvh)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/app-folder-linux:
+$(PYTHON_BUILD)/root-linux:
 	cd numpy && ./build.sh --linux --outdir ../$@
+
+.PHONY: images-python images-python-hermit images-python-linux
+images-python-hermit: \
+	$(IMAGES_BUILD)/python-uhyve-hermit \
+	$(IMAGES_BUILD)/python-snapshot-hermit \
+	$(IMAGES_BUILD)/python-hermit-pvh
+images-python-linux: \
+	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
+	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd-cloud-hypervisor.img
+images-python: images-python-hermit images-python-linux
 
 # --- hypervisors ---
 
@@ -254,12 +267,12 @@ endef
 #   slug            — hypervisor variant (fc|qemu|ch)
 #   helpers-feature — helpers crate feature (firecracker|qemu-microvm|cloud-hypervisor)
 #
-# Builds and stages the static musl PID-1 shim (images/app-folder-init) per hypervisor.
+# Builds and stages the static musl PID-1 shim (images/minimal-linux-init-shim) per hypervisor.
 define APP_FOLDER_INIT_MUSL
-.PHONY: build-app-folder-init-musl-$(1)
-build-app-folder-init-musl-$(1): ensure-rust-musl
-	cd images/app-folder-init && cargo build --release --features application-shutdown,minimal_linux,$(2) --target x86_64-unknown-linux-musl
-$(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/app-folder-init-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/app-folder-init,build-app-folder-init-musl-$(1)))
+.PHONY: build-minimal-linux-init-shim-musl-$(1)
+build-minimal-linux-init-shim-musl-$(1): ensure-rust-musl
+	cd images/minimal-linux-init-shim && cargo build --release --features application-shutdown,minimal_linux,$(2) --target x86_64-unknown-linux-musl
+$(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/minimal-linux-init-shim,build-minimal-linux-init-shim-musl-$(1)))
 endef
 
 # Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,unit-suffix)
@@ -275,12 +288,12 @@ endef
 
 # Usage: $(call APP_FOLDER_MINIMAL_INITRD,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT,shim-slug,initrd-suffix)
 #   GUEST_MOUNT   — initramfs directory name (e.g. python-root → /python-root)
-#   shim-slug     — fc|qemu|ch (matches app-folder-init-musl-$(shim-slug))
+#   shim-slug     — fc|qemu|ch (matches minimal-linux-init-shim-musl-$(shim-slug))
 #   initrd-suffix — '' for Firecracker, -qemu-microvm, -cloud-hypervisor
 define APP_FOLDER_MINIMAL_INITRD
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/app-folder-init-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
-	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/app-folder-init-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
-	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/app-folder-init-musl-$(5) $(3) $$@ $(4))
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-minimal-linux-init-shimrd.sh
+	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-minimal-linux-init-shimrd.sh,\
+	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
 endef
 
 # Usage: $(call LINUX_APP_FOLDER_IMAGES,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT)
@@ -308,16 +321,8 @@ $(eval $(call APP_FOLDER_INIT_MUSL,fc,firecracker))
 $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
 $(eval $(call APP_FOLDER_INIT_MUSL,ch,cloud-hypervisor))
 
-# Python workload: numpy/build.sh --linux fills app-folder-linux/; initrd mounts it as /python-root.
-$(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(IMAGES_BUILD)/app-folder-linux,$(IMAGES_BUILD)/app-folder-linux,python-root))
-
-.PHONY: images-python-linux
-images-python-linux: \
-	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
-	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd-cloud-hypervisor.img
+# Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
+$(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux,$(PYTHON_BUILD)/root-linux,python-root))
 
 
 
@@ -431,13 +436,14 @@ $(eval $(call IMAGES,memory-overhead))
 
 # -------------------------- benchmarks --------------------------
 #
-# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS,TIMEOUT_SECS,RUN_PREFIX)
+# Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS,TIMEOUT_SECS,RUN_PREFIX,APP_FOLDER_BASE)
 #   RUN_PREFIX — optional command prefix (e.g. systemd-run … --) for cgroup-scoped runs
 #   ID         — benchmark slug and target prefix (e.g. network-send)
 #   IMAGE      — guest image stem under images/ (e.g. network for network-send)
 #   NETWORK    — non-empty adds ensure-tap-devices
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 #   TIMEOUT_SECS — wall-clock cap for one platform run (required)
+#   APP_FOLDER_BASE — optional Hermit virtio-fs host tree; variants use $(8), $(8)-snapshot, $(8)-pvh
 
 define BENCHMARK
 bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
@@ -449,6 +455,7 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4
 	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
+	  $(if $(8),--app-folder-host $(8),) \
 	  $(5)
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
@@ -460,6 +467,7 @@ bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-her
 	  --hermit-image $(IMAGES_BUILD)/$(2)-snapshot-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
+	  $(if $(8),--app-folder-host $(8)-snapshot,) \
 	  $(5)
 
 bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
@@ -471,6 +479,7 @@ bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x
 	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
+	  $(if $(8),--app-folder-host $(8),) \
 	  $(5)
 
 bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
@@ -481,6 +490,7 @@ bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure
 	  --iterations $(3) \
 	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
+	  $(if $(8),--app-folder-host $(8)-pvh,) \
 	  $(5)
 
 bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
@@ -600,7 +610,7 @@ $(eval $(call BENCHMARK,hello,hello,$(HELLO_ITERATIONS),,,$(BENCH_TIMEOUT_HELLO)
 $(eval $(call BENCHMARK,network-send,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TIMEOUT_NETWORK)))
 $(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TIMEOUT_NETWORK)))
 $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,,$(BENCH_TIMEOUT_NW_BOOT)))
-$(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,,$(BENCH_TIMEOUT_PYTHON)))
+$(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,,$(BENCH_TIMEOUT_PYTHON),,$(PYTHON_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
