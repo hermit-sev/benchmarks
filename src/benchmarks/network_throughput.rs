@@ -153,7 +153,8 @@ fn perform_guest_send_benchmark(backend: &dyn HypervisorBackend, opts: &SpawnOpt
 
     let vm = backend.spawn_guest(opts)?;
     let output = vm.wait()?;
-    let host_result = host.join()
+    let host_result = host
+        .join()
         .map_err(|_| anyhow::anyhow!("host receive thread panicked"))?;
 
     if let Err(e) = host_result.as_ref() {

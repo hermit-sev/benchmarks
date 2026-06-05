@@ -57,28 +57,44 @@ fi
 case "$PLATFORM" in
 hermit)
 	if $SNAPSHOT; then
-		PYTHON_ROOT="${OUTDIR}python-root-snapshot"
 		DOCKERFILE=numpy-hermit-arch.dockerfile
 		IMAGE=hermit-snapshot-python-numpy
 		TARGET=hermit_snapshot_python_numpy
 	else
-		PYTHON_ROOT="${OUTDIR}python-root"
 		DOCKERFILE=numpy-hermit-arch.dockerfile
 		IMAGE=hermit-python-numpy
 		TARGET=hermit_python_numpy
 	fi
 	;;
 linux)
-	PYTHON_ROOT="${OUTDIR}python-root"
 	DOCKERFILE=numpy-linux.dockerfile
 	IMAGE=linux-python-numpy
 	TARGET=python_numpy
 	;;
 esac
 
+# With --outdir, install the container tree directly into that directory (no extra python-root/ level).
+if [[ -n "$OUTDIR" ]]; then
+	PYTHON_ROOT="${OUTDIR%/}"
+else
+	if [[ "$PLATFORM" == hermit ]] && $SNAPSHOT; then
+		PYTHON_ROOT="python-root-snapshot"
+	else
+		PYTHON_ROOT="python-root"
+	fi
+fi
+
+LIBHERMIT="${LIBHERMIT:-libhermit.a}"
+if [[ ! -f "$LIBHERMIT" ]]; then
+	echo "$0: $LIBHERMIT not found (build libhermit first)" >&2
+	exit 1
+fi
+cp "$LIBHERMIT" libhermit.a
+
 ${CONTAINER_RUNTIME} build -f "$DOCKERFILE" -t "$IMAGE" --target "$TARGET" .
 cid=$(${CONTAINER_RUNTIME} create "$IMAGE")
 rm -rf "$PYTHON_ROOT"
-${CONTAINER_RUNTIME} cp "$cid":/python-root "$PYTHON_ROOT"
+mkdir -p "$PYTHON_ROOT"
+${CONTAINER_RUNTIME} cp "$cid":/python-root/. "$PYTHON_ROOT/"
 ${CONTAINER_RUNTIME} rm "$cid"
 cp bench.py "$PYTHON_ROOT"

@@ -32,7 +32,10 @@ pub fn prepare() -> io::Result<()> {
     bring_up_network(ip)
 }
 
-/// Program arguments: `argv[0]` plus kernel cmdline tokens when init only receives `/init`.
+/// Program arguments from the kernel cmdline when PID 1 only receives `/init`.
+///
+/// Boot parameters (`console=`, `reboot=`, …) are stripped; workload tokens
+/// (absolute paths and harness `key=value` args) are kept.
 pub fn args() -> Vec<String> {
     let argv: Vec<String> = std::env::args().collect();
     if argv.len() > 1 {
@@ -42,9 +45,30 @@ pub fn args() -> Vec<String> {
     let Ok(cmdline) = std::fs::read_to_string("/proc/cmdline") else {
         return argv;
     };
-    let mut out = argv;
-    out.extend(cmdline.split_whitespace().map(str::to_string));
-    out
+    application_argv_from_cmdline(&cmdline)
+}
+
+fn application_argv_from_cmdline(cmdline: &str) -> Vec<String> {
+    cmdline
+        .split_whitespace()
+        .filter(|token| is_application_token(token))
+        .map(str::to_string)
+        .collect()
+}
+
+fn is_application_token(token: &str) -> bool {
+    if token == "/init" {
+        return false;
+    }
+    if token.starts_with('/') {
+        return true;
+    }
+    const APP_PREFIXES: &[&str] = &["testname=", "test_argument=", "dest="];
+    if APP_PREFIXES.iter().any(|prefix| token.starts_with(prefix)) {
+        return true;
+    }
+    // Kernel/firmware parameters (console=, ARG1=, net.ifnames=0, …).
+    !token.contains('=')
 }
 
 fn cmdline_value(key_prefix: &str) -> Option<String> {

@@ -314,17 +314,10 @@ class MatmulStrided(Benchmark):
         return np.matmul(self.a1, self.a2)
 
 
-STRESS_DURATION = 0.01
+STRESS_DURATION = 0.006
 
 BENCHES = [
     LinalgSmallArrays(),
-    LinalgNorm(),
-    LinAlgTransposeVdot(),
-    Lstsq(),
-    Einsum(),
-    Eindot(),
-    Linalg(),
-    MatmulStrided(),
 ]
 
 
@@ -391,20 +384,18 @@ def _invoke(method, params):
 def run_stress(duration=STRESS_DURATION):
     work = _build_work_items()
     prepared = {}
-    seen = set()
-    prep_start = time.perf_counter()
-    for bench, _, params in work:
-        key = (id(bench), params)
-        if key not in seen:
-            _ensure_setup(bench, params, prepared)
-            seen.add(key)
-    prep_time = time.perf_counter() - prep_start
+    prep_time = 0.0
 
     t0 = time.perf_counter()
     ops = 0
     i = 0
     while time.perf_counter() - t0 < duration:
-        _, method, params = work[i % len(work)]
+        bench, method, params = work[i % len(work)]
+        key = (id(bench), params)
+        if key not in prepared:
+            prep_start = time.perf_counter()
+            _ensure_setup(bench, params, prepared)
+            prep_time += time.perf_counter() - prep_start
         _invoke(method, params)
         ops += 1
         i += 1

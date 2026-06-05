@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "app-folder-init"
+version = "0.0.0"
+dependencies = [
+ "helpers",
+ "minimal-linux-setup",
+]
+
+[[package]]
 name = "bit_field"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

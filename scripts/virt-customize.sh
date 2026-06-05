@@ -1,19 +1,76 @@
 #!/bin/bash
+# Customize a Linux disk image for benchmark guests.
+#
+# Usage:
+#   virt-customize.sh IMAGE SERVICE_FILE [APP_FOLDER_DIR]
+#   virt-customize.sh IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR]
+#
+# When BENCHMARK_BINARY is "-", no /usr/local/bin/benchmark is installed.
+# APP_FOLDER_DIR, if set, is unpacked to /python-root via virt-customize --tar-in.
 
-# $1: image file
-# $2: benchmark binary
-# $3: benchmark service file
+set -euo pipefail
 
-set -e
+image=$1
+shift
 
-virt-customize -a $1 \
-    --upload $2:/usr/local/bin/benchmark \
-    --upload $3:/etc/systemd/system/benchmark.service \
-    --run-command 'systemctl enable benchmark.service' \
-    --run-command 'systemctl disable firewalld.service 2>/dev/null || true'
+if [[ $# -eq 0 ]]; then
+	echo "Usage: $0 IMAGE SERVICE_FILE [APP_FOLDER_DIR]" >&2
+	echo "       $0 IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR]" >&2
+	exit 1
+fi
 
-# cloud-localds my-seed.img user-data.yaml
+if [[ -f "$1" && "$1" == *.service ]]; then
+	benchmark="-"
+	service=$1
+	shift
+	app_folder=${1:-}
+elif [[ $# -ge 2 ]]; then
+	benchmark=$1
+	service=$2
+	shift 2
+	app_folder=${1:-}
+else
+	echo "Usage: $0 IMAGE SERVICE_FILE [APP_FOLDER_DIR]" >&2
+	echo "       $0 IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR]" >&2
+	exit 1
+fi
 
-# If you're on OpenSUSE, the above will not work, the following command works identical
-# mkisofs -output my-seed.img -volid cidata -joliet -rock user-data.yaml
+args=(-a "$image")
 
+if [[ -n "$benchmark" && "$benchmark" != "-" ]]; then
+	args+=(--upload "$benchmark:/usr/local/bin/benchmark")
+fi
+
+if [[ -n "$app_folder" ]]; then
+	if [[ ! -d "$app_folder" ]]; then
+		echo "$0: application folder not found: $app_folder" >&2
+		exit 1
+	fi
+	# build.sh --outdir may leave app-folder-linux/python-root/; use the inner tree.
+	if [[ -d "$app_folder/python-root" && ! -e "$app_folder/bin" ]]; then
+		app_folder="$app_folder/python-root"
+	fi
+
+	stage=$(mktemp -d)
+	trap 'rm -rf "$stage"' EXIT
+
+	mkdir -p "$stage/app"
+	cp -a --no-preserve=context "$app_folder/." "$stage/app/"
+	tar -C "$stage/app" --numeric-owner -cf "$stage/app.tar" .
+
+	echo "$0: packing python-root tree ($(du -sh "$stage/app" | awk '{print $1}'))" >&2
+	args+=(
+		--run-command 'rm -rf /python-root'
+		--mkdir /python-root
+		--tar-in "$stage/app.tar:/python-root"
+		--run-command 'test -x /python-root/bin/python3.11'
+	)
+fi
+
+args+=(
+	--upload "$service:/etc/systemd/system/benchmark.service"
+	--run-command 'systemctl enable benchmark.service'
+	--run-command 'systemctl disable firewalld.service 2>/dev/null || true'
+)
+
+virt-customize "${args[@]}"

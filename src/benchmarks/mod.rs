@@ -8,6 +8,7 @@ mod memory_overhead;
 mod nw_boot;
 mod network_throughput;
 mod python_roundtrip;
+mod python_spawn;
 mod scaling;
 
 pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {

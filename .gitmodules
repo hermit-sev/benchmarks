@@ -4,3 +4,13 @@
 [submodule "images/kernel"]
 	path = images/kernel
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/kernel.git
+[submodule "numpy/numpy"]
+	path = numpy/numpy
+	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/numpy.git
+[submodule "numpy/python"]
+	path = numpy/python
+	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/python.git
+[submodule "numpy/hermit-rs"]
+	path = numpy/hermit-rs
+	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/hermit-rs.git
+	branch = plos-combined

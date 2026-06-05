@@ -126,6 +126,56 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
 	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
 
+numpy/x86_64-hermit-loader-x86_64: images/hermit-loader-x86_64
+	ln -s $(abspath $<) $@
+
+NUMPY_LIBHERMIT_UHYVE := numpy/libhermit/libhermit.a
+NUMPY_LIBHERMIT_PVH := numpy/libhermit-pvh/libhermit.a
+
+$(NUMPY_LIBHERMIT_UHYVE):
+	@mkdir -p $(dir $@)
+	cd numpy/hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --features uhyve,newlib,default,mman,virtio-fs --release
+	cp numpy/hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+# MMIO virtio (qemu-microvm-hermit), matching build-*-hermit-pvh.
+$(NUMPY_LIBHERMIT_PVH):
+	@mkdir -p $(dir $@)
+	cd numpy/hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock --release
+	cp numpy/hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+$(IMAGES_BUILD)/python-root-hermit/.stamp: $(NUMPY_LIBHERMIT_UHYVE) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
+	@mkdir -p $(dir $@)
+	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --outdir ../$(dir $@)
+	@touch $@
+
+$(IMAGES_BUILD)/python-root-hermit-snapshot/.stamp: $(NUMPY_LIBHERMIT_UHYVE) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
+	@mkdir -p $(dir $@)
+	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --snapshot --outdir ../$(dir $@)
+	@touch $@
+
+$(IMAGES_BUILD)/python-root-hermit-pvh/.stamp: $(NUMPY_LIBHERMIT_PVH) numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
+	@mkdir -p $(dir $@)
+	cd numpy && LIBHERMIT=$(abspath $<) ./build.sh --outdir ../$(dir $@)
+	@touch $@
+
+# Symlinks so BENCHMARK(python,…) Hermit targets use the numpy-built ELF/tree.
+$(IMAGES_BUILD)/python-uhyve-hermit: $(IMAGES_BUILD)/python-root-hermit/.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+
+$(IMAGES_BUILD)/python-snapshot-hermit: $(IMAGES_BUILD)/python-root-hermit-snapshot/.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+
+$(IMAGES_BUILD)/python-hermit-pvh: $(IMAGES_BUILD)/python-root-hermit-pvh/.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(dir $<))/bin/python3.11 $@
+
+$(IMAGES_BUILD)/app-folder-linux:
+	cd numpy && ./build.sh --linux --outdir ../$@
+
 # --- hypervisors ---
 
 $(UHYVE_BIN):
@@ -184,9 +234,92 @@ $(1): $(3)
 	    echo "=== Staging $$$$dst ==="; \
 	    mkdir -p "$$$$(dirname "$$$$dst")"; \
 	    cp -f "$$$$src" "$$$$dst"; \
-	    echo "$$$$newsum" > "$$$$chk"; \
+	  echo "$$$$newsum" > "$$$$chk"; \
 	  fi
 endef
+
+# Usage: $(call RUN_IF_NEWER,prereq1 prereq2 ...,recipe)
+#   Run recipe only when $$@ is missing or older than any prerequisite.
+# Intended for use with cargo, as that is hard to integrate with make's timestamp based dependency tracking.
+define RUN_IF_NEWER
+@if [ -f $$@ ] && $(strip $(foreach p,$(1),[ ! $(p) -nt $$@ ] &&)) true; then \
+	echo "=== $$@ is up to date ==="; \
+else \
+	echo "=== Building $$@ ==="; \
+	$(2); \
+fi
+endef
+
+# Usage: $(call APP_FOLDER_INIT_MUSL,slug,helpers-feature)
+#   slug            — hypervisor variant (fc|qemu|ch)
+#   helpers-feature — helpers crate feature (firecracker|qemu-microvm|cloud-hypervisor)
+#
+# Builds and stages the static musl PID-1 shim (images/app-folder-init) per hypervisor.
+define APP_FOLDER_INIT_MUSL
+.PHONY: build-app-folder-init-musl-$(1)
+build-app-folder-init-musl-$(1): ensure-rust-musl
+	cd images/app-folder-init && cargo build --release --features application-shutdown,minimal_linux,$(2) --target x86_64-unknown-linux-musl
+$(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/app-folder-init-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/app-folder-init,build-app-folder-init-musl-$(1)))
+endef
+
+# Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,unit-suffix)
+#   unit-suffix — '' for generic Alma, -firecracker for Firecracker-specific systemd unit
+define APP_FOLDER_LINUX_ALMA_QCOW
+$(IMAGES_BUILD)/$(1)-linux-alma$(4).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) scripts/virt-customize.sh
+	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) scripts/virt-customize.sh,\
+	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
+	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(4).service $(3) && \
+	    mv -f "$$$$tmp" "$$@")
+endef
+
+# Usage: $(call APP_FOLDER_MINIMAL_INITRD,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT,shim-slug,initrd-suffix)
+#   GUEST_MOUNT   — initramfs directory name (e.g. python-root → /python-root)
+#   shim-slug     — fc|qemu|ch (matches app-folder-init-musl-$(shim-slug))
+#   initrd-suffix — '' for Firecracker, -qemu-microvm, -cloud-hypervisor
+define APP_FOLDER_MINIMAL_INITRD
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/app-folder-init-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
+	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/app-folder-init-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
+	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/app-folder-init-musl-$(5) $(3) $$@ $(4))
+endef
+
+# Usage: $(call LINUX_APP_FOLDER_IMAGES,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT)
+#   ID               — workload slug (e.g. python); prefixes linux-* guest images and images/<ID>/
+#   APP_FOLDER_BUILD — make target that produces the application tree (prerequisite / staleness)
+#   APP_FOLDER_DIR   — host directory copied to /$(GUEST_MOUNT) on Alma and packed into minimal initramfs
+#   GUEST_MOUNT      — guest directory name (e.g. python-root)
+define LINUX_APP_FOLDER_IMAGES
+$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),))
+$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),-firecracker))
+$(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),fc,))
+$(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),qemu,-qemu-microvm))
+$(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),ch,-cloud-hypervisor))
+
+$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
+	@echo "=== Building $$@ ==="
+	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
+	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
+	  mv -f "$$$$tmp" "$$@"
+endef
+
+# -------------------------- linux app-folder images --------------------------
+
+$(eval $(call APP_FOLDER_INIT_MUSL,fc,firecracker))
+$(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
+$(eval $(call APP_FOLDER_INIT_MUSL,ch,cloud-hypervisor))
+
+# Python workload: numpy/build.sh --linux fills app-folder-linux/; initrd mounts it as /python-root.
+$(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(IMAGES_BUILD)/app-folder-linux,$(IMAGES_BUILD)/app-folder-linux,python-root))
+
+.PHONY: images-python-linux
+images-python-linux: \
+	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
+	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img \
+	$(IMAGES_BUILD)/python-linux-minimal-initrd-cloud-hypervisor.img
+
+
 
 # Usage: $(call IMAGES,ID)
 #   ID         — workload slug (e.g. hello, network)
@@ -248,28 +381,18 @@ $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-lin
 # --- qcow2 images ---
 
 $(IMAGES_BUILD)/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
-	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark.service -nt $$@ ]; then \
-	  echo "=== $$@ is up to date ==="; \
-	else \
-	  echo "=== Building $$@ ==="; \
+	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
-	    mv -f "$$$$tmp" "$$@"; \
-	fi
+	    mv -f "$$$$tmp" "$$@")
 
 $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_ELF) -nt $$@ ] && \
-	    [ ! $(ALMA_BASE_IMAGE) -nt $$@ ] && [ ! images/$(1)/benchmark-firecracker.service -nt $$@ ]; then \
-	  echo "=== $$@ is up to date ==="; \
-	else \
-	  echo "=== Building $$@ ==="; \
+	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
-	    mv -f "$$$$tmp" "$$@"; \
-	fi
+	    mv -f "$$$$tmp" "$$@")
 
 $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
 	@echo "=== Building $$@ ==="
@@ -278,37 +401,25 @@ $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma
 	  mv -f "$$$$tmp" "$$@"
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_FC) -nt $$@ ]; then \
-	  echo "=== $$@ is up to date ==="; \
-	else \
-	  echo "=== Building $$@ ==="; \
+	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_FC),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_FC) $$$$stage/init && \
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
-	    rm -rf $$$$stage; \
-	fi
+	    rm -rf $$$$stage)
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_QEMU) -nt $$@ ]; then \
-	  echo "=== $$@ is up to date ==="; \
-	else \
-	  echo "=== Building $$@ ==="; \
+	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_QEMU),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_QEMU) $$$$stage/init && \
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
-	    rm -rf $$$$stage; \
-	fi
+	    rm -rf $$$$stage)
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH)
-	@if [ -f $$@ ] && [ ! $(LINUX_$(1)_MUSL_CH) -nt $$@ ]; then \
-	  echo "=== $$@ is up to date ==="; \
-	else \
-	  echo "=== Building $$@ ==="; \
+	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_CH),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_CH) $$$$stage/init && \
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
-	    rm -rf $$$$stage; \
-	fi
+	    rm -rf $$$$stage)
 endef
 
 $(eval $(call IMAGES,hello))
@@ -498,7 +609,20 @@ bench-network-send: bench-network-send-hermit bench-network-send-linux-alma benc
 bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma bench-network-receive-linux-minimal
 bench-network: bench-network-send bench-network-receive
 bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux-minimal
-bench-python: bench-python-uhyve-hermit bench-python-qemu-linux-alma
+
+# Firecracker Hermit has no virtio-fs; python uses the minimal initrd guest only.
+bench-python-hermit: \
+	bench-python-uhyve-hermit \
+	bench-python-uhyve-snapshot-hermit \
+	bench-python-qemu-hermit
+bench-python-linux-minimal: \
+	bench-python-qemu-microvm-linux-minimal \
+	bench-python-firecracker-linux-minimal
+bench-python-linux-alma: \
+	bench-python-qemu-linux-alma \
+	bench-python-firecracker-linux-alma \
+	bench-python-cloud-hypervisor-linux-alma
+bench-python: bench-python-hermit bench-python-linux-alma bench-python-linux-minimal
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
 
