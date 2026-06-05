@@ -154,23 +154,12 @@ pub struct VmOutput {
 }
 
 pub enum VmProcess {
-    Process {
-        child: Child,
-        /// e.g. virtiofsd, torn down after the guest exits
-        cleanup: Option<virtiofsd::VirtiofsdCleanup>,
-    },
+    Process { child: Child },
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
 }
 
-pub(crate) fn vm_process(child: Child, cleanup: Option<virtiofsd::VirtiofsdCleanup>) -> VmProcess {
-    VmProcess::Process { child, cleanup }
-}
-
-fn kill_cleanup(mut cleanup: Option<virtiofsd::VirtiofsdCleanup>) {
-    if let Some(mut cleanup) = cleanup.take() {
-        let _ = cleanup.child.kill();
-        let _ = cleanup.child.wait();
-    }
+pub(crate) fn vm_process(child: Child) -> VmProcess {
+    VmProcess::Process { child }
 }
 
 fn enlarge_pipe_buffer(fd: std::os::unix::io::RawFd) {
@@ -184,14 +173,13 @@ impl VmProcess {
     pub fn wait(self) -> Result<VmOutput> {
         let pid = self.pid();
         let result = match self {
-            VmProcess::Process { mut child, cleanup } => {
+            VmProcess::Process { mut child } => {
                 let stdout = child.stdout.take();
                 if let Some(stdout) = stdout.as_ref() {
                     use std::os::unix::io::AsRawFd;
                     enlarge_pipe_buffer(stdout.as_raw_fd());
                 }
                 let status = child.wait().context("wait for guest process")?;
-                kill_cleanup(cleanup);
                 let stdout = stdout.map(stdout_to_string).transpose()?;
                 Ok(VmOutput {
                     _exit_code: status.code().unwrap_or(-1),
@@ -372,7 +360,7 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
             Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?)
         }
         Platform::Firecracker => Box::new(firecracker::FirecrackerBackend::new(opts)?),
-        Platform::CloudHypervisor => Box::new(cloud_hypervisor::CloudHypervisorBackend),
+        Platform::CloudHypervisor => Box::new(cloud_hypervisor::CloudHypervisorBackend::new()),
         Platform::LibkrunAlmaLinux => Box::new(libkrun::LibkrunBackend),
     })
 }

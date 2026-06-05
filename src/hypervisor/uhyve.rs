@@ -61,7 +61,7 @@ impl HypervisorBackend for UhyveBackend {
                     )
                 })?;
 
-                Ok(vm_process(child, None))
+                Ok(vm_process(child))
             }
             GuestImage::LinuxImage { .. } => bail!("uhyve does not support Linux disk images"),
             GuestImage::KernelAndInitrd { .. } => bail!("uhyve does not support linux-elf boot"),

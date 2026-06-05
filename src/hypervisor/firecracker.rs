@@ -157,7 +157,7 @@ impl HypervisorBackend for FirecrackerBackend {
             )
         })?;
 
-        Ok(vm_process(child, None))
+        Ok(vm_process(child))
     }
 }
 

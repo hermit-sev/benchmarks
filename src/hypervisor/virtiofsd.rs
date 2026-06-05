@@ -1,11 +1,13 @@
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::CString;
+use std::fmt;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::mem::MaybeUninit;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
@@ -18,21 +20,107 @@ const SOCKET_READY_TIMEOUT: Duration = Duration::from_secs(5);
 const VIRTIOFSD_CANDIDATES: &[&str] =
     &["virtiofsd", "/usr/bin/virtiofsd", "/usr/libexec/virtiofsd"];
 
-/// Keeps the virtiofsd socket directory alive until the guest exits.
-pub struct VirtiofsdCleanup {
-    pub(crate) child: Child,
-    _dir: TempDir,
+/// Lazily started virtiofsd, reused across sequential guest spawns on the same backend.
+pub struct SharedVirtiofsd {
+    inner: Mutex<Option<ActiveSession>>,
 }
 
-#[derive(Debug)]
-pub(crate) struct VirtiofsdSession {
+struct ActiveSession {
+    host_dir: PathBuf,
+    session: VirtiofsdSession,
+}
+
+impl SharedVirtiofsd {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(None),
+        }
+    }
+
+    pub fn append_qemu_pci(
+        &self,
+        args: &mut Vec<String>,
+        mount: &AppFolderMount,
+        tag: &str,
+        memory_mb: u32,
+    ) -> Result<()> {
+        self.with_session(mount, |session| session.append_qemu_pci(args, tag, memory_mb))
+    }
+
+    pub fn append_qemu_mmio(
+        &self,
+        args: &mut Vec<String>,
+        mount: &AppFolderMount,
+        tag: &str,
+        memory_mb: u32,
+    ) -> Result<()> {
+        self.with_session(mount, |session| session.append_qemu_mmio(args, tag, memory_mb))
+    }
+
+    pub fn append_cloud_hypervisor_fs(
+        &self,
+        args: &mut Vec<String>,
+        mount: &AppFolderMount,
+        tag: &str,
+    ) -> Result<()> {
+        self.with_session(mount, |session| {
+            args.push("--fs".into());
+            args.push(session.cloud_hypervisor_fs_arg(tag));
+        })
+    }
+
+    fn with_session<R>(
+        &self,
+        mount: &AppFolderMount,
+        f: impl FnOnce(&VirtiofsdSession) -> R,
+    ) -> Result<R> {
+        let host_dir = mount
+            .host_dir
+            .canonicalize()
+            .with_context(|| format!("canonicalize {}", mount.host_dir.display()))?;
+
+        let mut guard = self.inner.lock().expect("SharedVirtiofsd poisoned");
+        let restart = match guard.as_mut() {
+            None => true,
+            Some(active) if active.host_dir != host_dir => true,
+            Some(active) => !active.session.is_alive(),
+        };
+        if restart {
+            if let Some(mut active) = guard.take() {
+                active.session.kill();
+            }
+            *guard = Some(ActiveSession {
+                host_dir,
+                session: VirtiofsdSession::start(mount)?,
+            });
+        }
+
+        Ok(f(&guard.as_ref().expect("virtiofsd session").session))
+    }
+}
+
+impl Drop for SharedVirtiofsd {
+    fn drop(&mut self) {
+        if let Some(mut active) = self.inner.lock().expect("SharedVirtiofsd poisoned").take() {
+            active.session.kill();
+        }
+    }
+}
+
+impl fmt::Debug for SharedVirtiofsd {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SharedVirtiofsd").finish_non_exhaustive()
+    }
+}
+
+struct VirtiofsdSession {
     _dir: TempDir,
     socket_path: PathBuf,
     child: Child,
 }
 
 impl VirtiofsdSession {
-    pub fn start(mount: &AppFolderMount) -> Result<Self> {
+    fn start(mount: &AppFolderMount) -> Result<Self> {
         let shared_dir = prepare_shared_dir(&mount.host_dir)?;
 
         let dir = tempfile::Builder::new()
@@ -80,14 +168,20 @@ impl VirtiofsdSession {
         })
     }
 
-    pub fn into_cleanup(self) -> VirtiofsdCleanup {
-        VirtiofsdCleanup {
-            child: self.child,
-            _dir: self._dir,
+    fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn is_alive(&mut self) -> bool {
+        match self.child.try_wait() {
+            Ok(Some(_)) => false,
+            Ok(None) => self.socket_path.exists(),
+            Err(_) => false,
         }
     }
 
-    pub fn append_qemu_pci(&self, args: &mut Vec<String>, tag: &str, memory_mb: u32) {
+    fn append_qemu_pci(&self, args: &mut Vec<String>, tag: &str, memory_mb: u32) {
         Self::append_shared_memory(args, memory_mb);
         args.push("-chardev".into());
         args.push(format!(
@@ -100,7 +194,7 @@ impl VirtiofsdSession {
         ));
     }
 
-    pub fn append_qemu_mmio(&self, args: &mut Vec<String>, tag: &str, memory_mb: u32) {
+    fn append_qemu_mmio(&self, args: &mut Vec<String>, tag: &str, memory_mb: u32) {
         Self::append_shared_memory(args, memory_mb);
         args.push("-global".into());
         args.push("virtio-mmio.force-legacy=off".into());
@@ -115,7 +209,7 @@ impl VirtiofsdSession {
         ));
     }
 
-    pub fn cloud_hypervisor_fs_arg(&self, tag: &str) -> String {
+    fn cloud_hypervisor_fs_arg(&self, tag: &str) -> String {
         format!(
             "tag={tag},socket={},num_queues=1,queue_size=1024",
             self.socket_path.display()
