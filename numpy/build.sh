@@ -100,9 +100,12 @@ else
 fi
 
 ${CONTAINER_RUNTIME} build -f "$DOCKERFILE" -t "$IMAGE" --target "$TARGET" "${build_args[@]}" .
-cid=$(${CONTAINER_RUNTIME} create "$IMAGE")
 rm -rf "$PYTHON_ROOT"
 mkdir -p "$PYTHON_ROOT"
-${CONTAINER_RUNTIME} cp "$cid":/python-root/. "$PYTHON_ROOT/"
-${CONTAINER_RUNTIME} rm "$cid"
+# Tar stream avoids docker cp metadata/content issues on overlay-backed trees.
+${CONTAINER_RUNTIME} run --rm --entrypoint tar "$IMAGE" -C /python-root -cf - . \
+	| tar -C "$PYTHON_ROOT" -xf -
 cp bench.py "$PYTHON_ROOT"
+
+# Flush writers before make packs this tree (needed on NFS/Lustre).
+sync "$PYTHON_ROOT" 2>/dev/null || sync

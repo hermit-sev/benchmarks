@@ -180,6 +180,7 @@ $(IMAGES_BUILD)/python-hermit-pvh: $(PYTHON_BUILD)/root-hermit-pvh/.stamp
 $(PYTHON_BUILD)/root-linux/.tree.stamp: numpy/build.sh numpy/numpy-linux.dockerfile
 	@mkdir -p $(PYTHON_BUILD)/root-linux
 	cd numpy && ./build.sh --linux --outdir ../$(PYTHON_BUILD)/root-linux
+	@sync $(PYTHON_BUILD)/root-linux 2>/dev/null || sync
 	@touch $@
 
 $(PYTHON_BUILD)/root-linux/.stamp: numpy/bench.py $(PYTHON_BUILD)/root-linux/.tree.stamp
@@ -291,8 +292,8 @@ endef
 # Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,unit-suffix)
 #   unit-suffix — '' for generic Alma, -firecracker for Firecracker-specific systemd unit
 define APP_FOLDER_LINUX_ALMA_QCOW
-$(IMAGES_BUILD)/$(1)-linux-alma$(4).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) scripts/virt-customize.sh
-	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) scripts/virt-customize.sh,\
+$(IMAGES_BUILD)/$(1)-linux-alma$(4).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
+	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(4).service $(3) && \
@@ -304,8 +305,8 @@ endef
 #   shim-slug     — fc|qemu|ch (matches minimal-linux-init-shim-musl-$(shim-slug))
 #   initrd-suffix — '' for Firecracker, -qemu-microvm, -cloud-hypervisor
 define APP_FOLDER_MINIMAL_INITRD
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
-	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
+	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
 	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
 endef
 

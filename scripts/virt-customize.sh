@@ -54,17 +54,13 @@ if [[ -n "$app_folder" ]]; then
 	stage=$(mktemp -d)
 	trap 'rm -rf "$stage"' EXIT
 
-	mkdir -p "$stage/app"
-	# Docker-extracted trees may live on filesystems that reject cp -a metadata.
-	cp -a --no-preserve=all "$app_folder/." "$stage/app/"
-	while IFS= read -r -d '' src; do
-		rel="${src#"$app_folder"/}"
-		rel="${rel#./}"
-		chmod +x "$stage/app/$rel"
-	done < <(find "$app_folder" -type f -perm -111 -print0)
-	tar -C "$stage/app" --numeric-owner -cf "$stage/app.tar" .
+	# Flush app-folder writers before packing (avoids stale NFS reads right after build.sh).
+	sync "$app_folder" 2>/dev/null || sync
 
-	echo "$0: packing python-root tree ($(du -sh "$stage/app" | awk '{print $1}'))" >&2
+	# Pack directly from the source tree; tar preserves modes without a tmpfs cp step.
+	tar -C "$app_folder" --numeric-owner -cf "$stage/app.tar" .
+
+	echo "$0: packing python-root tree ($(du -sh "$app_folder" | awk '{print $1}'))" >&2
 	args+=(
 		--run-command 'rm -rf /python-root'
 		--mkdir /python-root

@@ -32,12 +32,8 @@ mkdir -p "$stage"
 cp -f "$shim" "$stage/init"
 chmod 755 "$stage/init"
 mkdir -p "$stage/$guest_mount"
-cp -a --no-preserve=all "$app_folder_src/." "$stage/$guest_mount/"
-while IFS= read -r -d '' src; do
-	rel="${src#"$app_folder_src"/}"
-	rel="${rel#./}"
-	chmod +x "$stage/$guest_mount/$rel"
-done < <(find "$app_folder_src" -type f -perm -111 -print0)
+sync "$app_folder_src" 2>/dev/null || sync
+cp -a "$app_folder_src/." "$stage/$guest_mount/"
 
 # Minimal initramfs has no system libc; bundle the loader and deps for the interpreter.
 script_dir=$(cd "$(dirname "$0")" && pwd)
