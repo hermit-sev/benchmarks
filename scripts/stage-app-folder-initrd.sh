@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage a minimal-Linux initramfs root: PID-1 shim and application folder tree.
 #
-# Usage: stage-minimal-linux-init-shimrd.sh <shim-binary> <app-folder-dir> <stage-dir> <guest-mount-name>
+# Usage: stage-app-folder-initrd.sh <shim-binary> <app-folder-dir> <stage-dir> <guest-mount-name>
 #   guest-mount-name — directory under stage (e.g. python-root → /python-root in the initramfs)
 
 set -euo pipefail

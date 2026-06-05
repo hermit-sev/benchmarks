@@ -3,14 +3,6 @@
 version = 4
 
 [[package]]
-name = "minimal-linux-init-shim"
-version = "0.0.0"
-dependencies = [
- "helpers",
- "minimal-linux-setup",
-]
-
-[[package]]
 name = "bit_field"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -90,6 +82,14 @@ version = "0.1.0"
 dependencies = [
  "helpers",
  "hermit",
+]
+
+[[package]]
+name = "minimal-linux-init-shim"
+version = "0.0.0"
+dependencies = [
+ "helpers",
+ "minimal-linux-setup",
 ]
 
 [[package]]

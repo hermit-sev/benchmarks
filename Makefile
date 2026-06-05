@@ -291,8 +291,8 @@ endef
 #   shim-slug     — fc|qemu|ch (matches minimal-linux-init-shim-musl-$(shim-slug))
 #   initrd-suffix — '' for Firecracker, -qemu-microvm, -cloud-hypervisor
 define APP_FOLDER_MINIMAL_INITRD
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-minimal-linux-init-shimrd.sh
-	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-minimal-linux-init-shimrd.sh,\
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
+	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3) scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
 	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
 endef
 

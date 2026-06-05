@@ -14,7 +14,7 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
-bash "$script_dir/stage-minimal-linux-init-shimrd.sh" "$shim" "$app_folder" "$stage" "$guest_mount"
+bash "$script_dir/stage-app-folder-initrd.sh" "$shim" "$app_folder" "$stage" "$guest_mount"
 mkdir -p "$(dirname "$out")"
 
 # Directories must precede their contents in the cpio stream.
