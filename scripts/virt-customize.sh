@@ -55,7 +55,13 @@ if [[ -n "$app_folder" ]]; then
 	trap 'rm -rf "$stage"' EXIT
 
 	mkdir -p "$stage/app"
-	cp -a --no-preserve=context "$app_folder/." "$stage/app/"
+	# Docker-extracted trees may live on filesystems that reject cp -a metadata.
+	cp -a --no-preserve=all "$app_folder/." "$stage/app/"
+	while IFS= read -r -d '' src; do
+		rel="${src#"$app_folder"/}"
+		rel="${rel#./}"
+		chmod +x "$stage/app/$rel"
+	done < <(find "$app_folder" -type f -perm -111 -print0)
 	tar -C "$stage/app" --numeric-owner -cf "$stage/app.tar" .
 
 	echo "$0: packing python-root tree ($(du -sh "$stage/app" | awk '{print $1}'))" >&2
