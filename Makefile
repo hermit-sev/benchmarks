@@ -148,11 +148,15 @@ $(NUMPY_LIBHERMIT_PVH):
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)  $(3)=build.sh extra flags
 define PYTHON_HERMIT_ROOT
-$(PYTHON_BUILD)/root-$(1)/.stamp: $(PYTHON_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64 numpy/bench.py
-	@mkdir -p $$(dir $$@)
+$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(PYTHON_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
+	@mkdir -p $(PYTHON_BUILD)/root-$(1)
 	cp $(PYTHON_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
 	cd numpy && ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
 	  --outdir ../$(PYTHON_BUILD)/root-$(1)
+	@touch $$@
+
+$(PYTHON_BUILD)/root-$(1)/.stamp: numpy/bench.py $(PYTHON_BUILD)/root-$(1)/.tree.stamp
+	cp numpy/bench.py $(PYTHON_BUILD)/root-$(1)/
 	@touch $$@
 endef
 
@@ -173,8 +177,17 @@ $(IMAGES_BUILD)/python-hermit-pvh: $(PYTHON_BUILD)/root-hermit-pvh/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-pvh)/bin/python3.11 $@
 
-$(PYTHON_BUILD)/root-linux:
-	cd numpy && ./build.sh --linux --outdir ../$@
+$(PYTHON_BUILD)/root-linux/.tree.stamp: numpy/build.sh numpy/numpy-linux.dockerfile
+	@mkdir -p $(PYTHON_BUILD)/root-linux
+	cd numpy && ./build.sh --linux --outdir ../$(PYTHON_BUILD)/root-linux
+	@touch $@
+
+$(PYTHON_BUILD)/root-linux/.stamp: numpy/bench.py $(PYTHON_BUILD)/root-linux/.tree.stamp
+	cp numpy/bench.py $(PYTHON_BUILD)/root-linux/
+	@touch $@
+
+$(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
+	@:
 
 .PHONY: images-python images-python-hermit images-python-linux
 images-python-hermit: \
@@ -322,7 +335,7 @@ $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
 $(eval $(call APP_FOLDER_INIT_MUSL,ch,cloud-hypervisor))
 
 # Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
-$(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux,$(PYTHON_BUILD)/root-linux,python-root))
+$(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux/.stamp,$(PYTHON_BUILD)/root-linux,python-root))
 
 
 
