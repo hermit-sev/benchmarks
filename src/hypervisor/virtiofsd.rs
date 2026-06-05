@@ -1,6 +1,12 @@
+use std::collections::hash_map::DefaultHasher;
+use std::ffi::CString;
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::mem::MaybeUninit;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{bail, Context, Result};
 use tempfile::TempDir;
@@ -27,16 +33,7 @@ pub(crate) struct VirtiofsdSession {
 
 impl VirtiofsdSession {
     pub fn start(mount: &AppFolderMount) -> Result<Self> {
-        let host_dir = mount
-            .host_dir
-            .canonicalize()
-            .with_context(|| format!("canonicalize {}", mount.host_dir.display()))?;
-        if !host_dir.is_dir() {
-            bail!(
-                "app folder host path is not a directory: {}",
-                host_dir.display()
-            );
-        }
+        let shared_dir = prepare_shared_dir(&mount.host_dir)?;
 
         let dir = tempfile::Builder::new()
             .prefix("hyperbench-virtiofsd-")
@@ -61,7 +58,7 @@ impl VirtiofsdSession {
 
         let mut child = Command::new(binary)
             .arg(format!("--socket-path={}", socket_path.display()))
-            .arg(format!("--shared-dir={}", host_dir.display()))
+            .arg(format!("--shared-dir={}", shared_dir.display()))
             .arg("--announce-submounts")
             .arg("--sandbox")
             .arg("none")
@@ -72,7 +69,7 @@ impl VirtiofsdSession {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .with_context(|| format!("spawn {binary} for {}", host_dir.display()))?;
+            .with_context(|| format!("spawn {binary} for {}", shared_dir.display()))?;
 
         wait_for_socket(&mut child, &socket_path)?;
 
@@ -133,6 +130,128 @@ impl VirtiofsdSession {
         args.push("-numa".into());
         args.push("node,memdev=mem".into());
     }
+}
+
+/// On network-backed host trees, stage a local copy for virtiofsd.
+fn prepare_shared_dir(host_dir: &Path) -> Result<PathBuf> {
+    let host_dir = host_dir
+        .canonicalize()
+        .with_context(|| format!("canonicalize {}", host_dir.display()))?;
+    if !host_dir.is_dir() {
+        bail!(
+            "app folder host path is not a directory: {}",
+            host_dir.display()
+        );
+    }
+
+    if !is_network_filesystem(&host_dir) {
+        return Ok(host_dir);
+    }
+
+    let stamp = tree_stamp(&host_dir)?;
+    let cache = cache_dir(&host_dir);
+    let marker = cache.join(".hyperbench-stamp");
+    let stamp_bytes = stamp_nanos(stamp).to_le_bytes().to_vec();
+
+    let cache_ok = cache.is_dir()
+        && fs::read(&marker)
+            .ok()
+            .is_some_and(|bytes| bytes == stamp_bytes);
+
+    if !cache_ok {
+        if cache.exists() {
+            fs::remove_dir_all(&cache).with_context(|| {
+                format!("remove stale virtio-fs cache {}", cache.display())
+            })?;
+        }
+        if let Some(parent) = cache.parent() {
+            fs::create_dir_all(parent).with_context(|| {
+                format!("create virtio-fs cache parent {}", parent.display())
+            })?;
+        }
+        tar_copy_tree(&host_dir, &cache)?;
+        fs::write(&marker, stamp_bytes)
+            .with_context(|| format!("write {}", marker.display()))?;
+    }
+
+    Ok(cache)
+}
+
+#[cfg(target_os = "linux")]
+fn is_network_filesystem(path: &Path) -> bool {
+    const NFS_SUPER_MAGIC: u64 = 0x6969;
+    const LUSTRE_SUPER_MAGIC: u64 = 0x0BD00BD0;
+    const CIFS_SUPER_MAGIC: u64 = 0xFF534D42;
+    const CEPH_SUPER_MAGIC: u64 = 0x00C36400;
+
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut stat = MaybeUninit::<libc::statfs>::uninit();
+    if unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) } != 0 {
+        return false;
+    }
+    matches!(
+        unsafe { stat.assume_init().f_type as u64 },
+        NFS_SUPER_MAGIC | LUSTRE_SUPER_MAGIC | CIFS_SUPER_MAGIC | CEPH_SUPER_MAGIC
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_network_filesystem(_path: &Path) -> bool {
+    false
+}
+
+fn cache_dir(host_dir: &Path) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    host_dir.hash(&mut hasher);
+    std::env::temp_dir()
+        .join("hyperbench-virtiofs")
+        .join(format!("{:016x}", hasher.finish()))
+}
+
+fn tree_stamp(host_dir: &Path) -> Result<SystemTime> {
+    let stamp = host_dir.join(".tree.stamp");
+    let path = if stamp.is_file() {
+        stamp
+    } else {
+        host_dir.to_path_buf()
+    };
+    fs::metadata(&path)
+        .with_context(|| format!("stat {}", path.display()))?
+        .modified()
+        .context("mtime for app folder tree")
+}
+
+fn stamp_nanos(stamp: SystemTime) -> u128 {
+    stamp
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("tree stamp before unix epoch")
+        .as_nanos()
+}
+
+fn tar_copy_tree(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).with_context(|| format!("create {}", dst.display()))?;
+    let mut pack = Command::new("tar")
+        .arg("-C")
+        .arg(src)
+        .args(["-cf", "-", "."])
+        .stdout(Stdio::piped())
+        .spawn()
+        .context("spawn tar for virtio-fs staging")?;
+    let stdout = pack.stdout.take().context("tar pack stdout")?;
+    let extract = Command::new("tar")
+        .arg("-C")
+        .arg(dst)
+        .args(["-xf", "-"])
+        .stdin(stdout)
+        .status()
+        .context("spawn tar extract for virtio-fs staging")?;
+    let pack_status = pack.wait().context("wait tar pack for virtio-fs staging")?;
+    if !pack_status.success() || !extract.success() {
+        bail!("failed to stage {} for virtio-fs", src.display());
+    }
+    Ok(())
 }
 
 fn wait_for_socket(child: &mut Child, socket_path: &Path) -> Result<()> {

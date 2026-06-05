@@ -469,7 +469,7 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4
 	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
-	  $(if $(8),--app-folder-host $(8),) \
+	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
@@ -481,7 +481,7 @@ bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-her
 	  --hermit-image $(IMAGES_BUILD)/$(2)-snapshot-hermit \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
-	  $(if $(8),--app-folder-host $(8)-snapshot,) \
+	  $(if $(8),--app-folder-host $(abspath $(8)-snapshot),) \
 	  $(5)
 
 bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
@@ -493,7 +493,7 @@ bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x
 	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
-	  $(if $(8),--app-folder-host $(8),) \
+	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
 bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
@@ -504,7 +504,7 @@ bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure
 	  --iterations $(3) \
 	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
-	  $(if $(8),--app-folder-host $(8)-pvh,) \
+	  $(if $(8),--app-folder-host $(abspath $(8)-pvh),) \
 	  $(5)
 
 bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
