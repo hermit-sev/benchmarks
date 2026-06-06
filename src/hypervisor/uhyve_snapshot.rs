@@ -14,16 +14,20 @@ use uhyvelib::{
 
 use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmBatch, VmOutput, VmProcess};
 
+fn output_from_spawn_opts(opts: &SpawnOpts) -> Output {
+    if opts.capture_guest_output {
+        Output::Buffer
+    } else {
+        Output::None
+    }
+}
+
 fn params_from_spawn_opts(opts: &SpawnOpts) -> Result<Params> {
     let network = opts.network.as_ref().map(|net| match net {
         NetworkConfig::Tap { name } => NetworkMode::Tap { name: name.clone() },
     });
 
-    let output = if opts.capture_guest_output {
-        Output::Buffer
-    } else {
-        Output::None
-    };
+    let output = output_from_spawn_opts(opts);
 
     let file_mapping = opts
         .app_folder
@@ -64,6 +68,7 @@ fn restore_options_from_spawn_opts(opts: &SpawnOpts) -> RestoreOptions {
         network: opts.network.as_ref().map(|net| match net {
             NetworkConfig::Tap { name } => NetworkMode::Tap { name: name.clone() },
         }),
+        output: Some(output_from_spawn_opts(opts)),
         new_hermit_ip: opts
             .ip_addr
             .as_ref()
