@@ -88,6 +88,7 @@ fn capture_shared_snapshot(
         store: store.clone(),
         resume_after_snapshot: false,
     });
+    params.file_isolation = FileSandboxMode::None;
 
     let res = UhyveVm::<DefaultBackend>::new(kernel_path, params)
         .context("snapshot capture VM")?
