@@ -26,8 +26,8 @@ impl Benchmark for HelloWorldRoundtrip {
         let name = Self::criterion_name(&args.platform, None);
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             Ok({
-                let vm = backend.spawn_guest(&opts)?;
                 let start = Instant::now();
+                let vm = backend.spawn_guest(&opts)?;
                 let output = vm.wait()?;
                 let elapsed = start.elapsed();
                 assert!(
