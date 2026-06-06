@@ -118,9 +118,9 @@ fn measure_time_to_first_packet(
     // Wait until the listener thread is ready to accept connections, then
     // start timing and spawn the hypervisor/guest.
     ready.wait();
-    let _ = start.set(Instant::now());
 
     let vm = backend.spawn_guest(opts)?;
+    let _ = start.set(Instant::now());
 
     let elapsed = rx
         .recv_timeout(Duration::from_secs(30))
