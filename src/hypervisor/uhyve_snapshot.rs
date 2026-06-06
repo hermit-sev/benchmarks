@@ -1,8 +1,9 @@
 use std::ffi::CString;
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::{Arc, Barrier};
+use std::sync::{Arc, Barrier, OnceLock};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use byte_unit::{Byte, Unit};
@@ -12,7 +13,7 @@ use uhyvelib::{
     vm::{DefaultBackend, UhyveVm},
 };
 
-use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, VmBatch, VmOutput, VmProcess};
+use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, SpawnResult, VmBatch, VmOutput, VmProcess};
 
 fn output_from_spawn_opts(opts: &SpawnOpts) -> Output {
     if opts.capture_guest_output {
@@ -100,14 +101,16 @@ fn capture_shared_snapshot(
 }
 
 /// Spawn a thread to restore a guest from a shared snapshot.
-/// The `ready` barrier signals the calling thread that the execution has started.
+/// The `ready` barrier signals the calling thread that restore has finished.
 fn spawn_restore_thread(
     snapshot: Arc<Snapshot<DefaultBackend>>,
     opts: &SpawnOpts,
     ready: Arc<Barrier>,
+    vmm_spawn_start: Arc<OnceLock<Instant>>,
 ) -> JoinHandle<Result<VmOutput>> {
     let restore = restore_options_from_spawn_opts(opts);
     thread::spawn(move || -> Result<VmOutput> {
+        let _ = vmm_spawn_start.set(Instant::now());
         let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
             .context("restore VM from snapshot")?;
         ready.wait();
@@ -140,11 +143,22 @@ impl UhyveSnapshotBackend {
 }
 
 impl HypervisorBackend for UhyveSnapshotBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
         let ready = Arc::new(Barrier::new(2));
-        let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts, Arc::clone(&ready));
+        let vmm_spawn_start = Arc::new(OnceLock::new());
+        let handle = spawn_restore_thread(
+            Arc::clone(&self.snapshot),
+            opts,
+            Arc::clone(&ready),
+            Arc::clone(&vmm_spawn_start),
+        );
         ready.wait();
-        Ok(VmProcess::Thread(handle))
+        Ok(SpawnResult {
+            vm: VmProcess::Thread(handle),
+            vmm_spawn_start: *vmm_spawn_start
+                .get()
+                .context("VMM spawn start not recorded")?,
+        })
     }
 
     fn spawn_guests(&self, opts: &SpawnOpts, concurrency: usize) -> Result<VmBatch> {
@@ -153,17 +167,31 @@ impl HypervisorBackend for UhyveSnapshotBackend {
         }
 
         let ready = Arc::new(Barrier::new(concurrency + 1));
-        let mut vms = Vec::with_capacity(concurrency);
+        let mut pending = Vec::with_capacity(concurrency);
         for _ in 0..concurrency {
+            let vmm_spawn_start = Arc::new(OnceLock::new());
             let handle = spawn_restore_thread(
                 Arc::clone(&self.snapshot),
                 opts,
                 Arc::clone(&ready),
+                Arc::clone(&vmm_spawn_start),
             );
-            vms.push(VmProcess::Thread(handle));
+            pending.push((handle, vmm_spawn_start));
         }
         ready.wait();
 
-        Ok(VmBatch { vms })
+        let spawns = pending
+            .into_iter()
+            .map(|(handle, vmm_spawn_start)| -> Result<SpawnResult> {
+                Ok(SpawnResult {
+                    vm: VmProcess::Thread(handle),
+                    vmm_spawn_start: *vmm_spawn_start
+                        .get()
+                        .context("VMM spawn start not recorded")?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        Ok(VmBatch { spawns })
     }
 }

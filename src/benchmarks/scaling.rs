@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::Context;
 use anyhow::Result;
@@ -43,10 +43,10 @@ fn scaling_iteration(
     opts: &crate::hypervisor::SpawnOpts,
     concurrency: usize,
 ) -> Result<Duration> {
-    let start = Instant::now();
     let batch = backend
         .spawn_guests(opts, concurrency)
         .context("spawn instances")?;
+    let start = batch.vmm_spawn_start();
     batch.wait_all().context("wait for instance completion")?;
     Ok(start.elapsed())
 }

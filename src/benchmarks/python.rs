@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use anyhow::{bail, Result};
 
 use crate::cli::BenchArgs;
@@ -28,9 +26,8 @@ impl Benchmark for PythonRoundtrip {
         let name = Self::criterion_name(&args.platform, None);
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             Ok({
-                let start = Instant::now();
-                let vm = backend.spawn_guest(&opts)?;
-                let output = vm.wait()?;
+                let spawned = backend.spawn_guest(&opts)?;
+                let output = spawned.vm.wait()?;
                 assert!(
                     output
                         .stdout
@@ -40,7 +37,7 @@ impl Benchmark for PythonRoundtrip {
                     "output: {}",
                     output.stdout.unwrap()
                 );
-                start.elapsed()
+                spawned.vmm_spawn_start.elapsed()
             })
         })?;
 

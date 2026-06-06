@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use std::fmt;
 use std::process::Command;
+use std::time::Instant;
 use std::{path::Path, process::Stdio};
 
 use crate::hypervisor::NetworkConfig;
@@ -8,7 +9,7 @@ use crate::hypervisor::NetworkConfig;
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args, tap_mac,
     virtiofsd::{self, virtiofs_tag},
-    vm_process, GuestImage, HypervisorBackend, SpawnOpts, VmProcess,
+    vm_process, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 pub struct CloudHypervisorBackend {
@@ -30,7 +31,7 @@ impl CloudHypervisorBackend {
 }
 
 impl HypervisorBackend for CloudHypervisorBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
         let mut args = base_args(opts)?;
         match &opts.guest {
             GuestImage::HermitImage(app) => {
@@ -152,7 +153,7 @@ fn spawn_pvh(
     app: &Path,
     cmdline: &str,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     append_cmdline(&mut args, cmdline);
     args.push("--kernel".into());
     args.push(app.to_string_lossy().into_owned());
@@ -166,7 +167,7 @@ fn spawn_linux_disk(
     disk: &Path,
     cmdline: &str,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     append_cmdline(&mut args, cmdline);
     args.push("--kernel".into());
     args.push(kernel.to_string_lossy().into_owned());
@@ -185,7 +186,7 @@ fn spawn_linux_elf(
     initramfs: Option<&Path>,
     cmdline: &str,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     append_cmdline(&mut args, cmdline);
     args.push("--kernel".into());
     args.push(kernel.to_string_lossy().into_owned());
@@ -196,7 +197,8 @@ fn spawn_linux_elf(
     spawn(&args, capture_guest_output, "linux-initrd")
 }
 
-fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmProcess> {
+fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<SpawnResult> {
+    let vmm_spawn_start = Instant::now();
     let child = Command::new("./cloud-hypervisor-static")
         .args(args)
         .stdout(if capture_guest_output {
@@ -207,5 +209,8 @@ fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<VmP
         .stderr(Stdio::null()) // cloud-hypervisor warns about already present tap devices -> ignore stderr
         .spawn()
         .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))?;
-    Ok(vm_process(child))
+    Ok(SpawnResult {
+        vm: vm_process(child),
+        vmm_spawn_start,
+    })
 }

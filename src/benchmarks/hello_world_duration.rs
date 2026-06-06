@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use anyhow::Result;
 
 use crate::cli::BenchArgs;
@@ -26,10 +24,9 @@ impl Benchmark for HelloWorldRoundtrip {
         let name = Self::criterion_name(&args.platform, None);
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             Ok({
-                let start = Instant::now();
-                let vm = backend.spawn_guest(&opts)?;
-                let output = vm.wait()?;
-                let elapsed = start.elapsed();
+                let spawned = backend.spawn_guest(&opts)?;
+                let output = spawned.vm.wait()?;
+                let elapsed = spawned.vmm_spawn_start.elapsed();
                 assert!(
                     output
                         .stdout

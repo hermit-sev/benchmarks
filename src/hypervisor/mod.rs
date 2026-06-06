@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 
@@ -153,6 +154,12 @@ pub struct VmOutput {
     pub stdout: Option<String>,
 }
 
+pub struct SpawnResult {
+    pub vm: VmProcess,
+    /// Timestamp immediately before VMM instantiation (`cmd.spawn` / `from_snapshot`).
+    pub vmm_spawn_start: Instant,
+}
+
 pub enum VmProcess {
     Process { child: Child },
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
@@ -219,13 +226,22 @@ impl VmProcess {
 }
 
 pub struct VmBatch {
-    vms: Vec<VmProcess>,
+    spawns: Vec<SpawnResult>,
 }
 
 impl VmBatch {
+    /// Earliest VMM spawn start among guests in this batch.
+    pub fn vmm_spawn_start(&self) -> Instant {
+        self.spawns
+            .iter()
+            .map(|spawn| spawn.vmm_spawn_start)
+            .min()
+            .unwrap_or_else(Instant::now)
+    }
+
     pub fn is_any_running(&mut self) -> Result<bool> {
-        for vm in &mut self.vms {
-            if !vm.is_finished()? {
+        for spawn in &mut self.spawns {
+            if !spawn.vm.is_finished()? {
                 return Ok(true);
             }
         }
@@ -233,8 +249,8 @@ impl VmBatch {
     }
 
     pub fn wait_all(self) -> Result<()> {
-        for vm in self.vms {
-            vm.wait()?;
+        for spawn in self.spawns {
+            spawn.vm.wait()?;
         }
         Ok(())
     }
@@ -263,15 +279,15 @@ fn stdout_to_string(mut stdout: std::process::ChildStdout) -> Result<String> {
 }
 
 pub trait HypervisorBackend: Debug + Sync {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess>;
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult>;
 
     /// Spawn a guest and register its PID for TEST_RUN timeout cleanup.
-    fn spawn_guest(&self, opts: &SpawnOpts) -> Result<VmProcess> {
-        let vm = self.spawn(opts)?;
-        if let Some(pid) = vm.pid() {
+    fn spawn_guest(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
+        let spawn = self.spawn(opts)?;
+        if let Some(pid) = spawn.vm.pid() {
             track_guest_pid(pid);
         }
-        Ok(vm)
+        Ok(spawn)
     }
 
     /// Spawn `concurrency` guests. Backends may override this.
@@ -279,11 +295,11 @@ pub trait HypervisorBackend: Debug + Sync {
         if concurrency == 0 {
             bail!("concurrency must be at least 1");
         }
-        let mut vms = Vec::with_capacity(concurrency);
+        let mut spawns = Vec::with_capacity(concurrency);
         for _ in 0..concurrency {
-            vms.push(self.spawn_guest(opts)?);
+            spawns.push(self.spawn_guest(opts)?);
         }
-        Ok(VmBatch { vms })
+        Ok(VmBatch { spawns })
     }
 }
 

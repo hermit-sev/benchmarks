@@ -1,5 +1,6 @@
 use std::fmt;
 use std::process::Command;
+use std::time::Instant;
 use std::{path::Path, process::Stdio};
 
 use anyhow::{bail, Context, Result};
@@ -8,7 +9,7 @@ use crate::hypervisor::NetworkConfig;
 
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args_microvm, virtiofsd::{self, virtiofs_tag},
-    GuestImage, HypervisorBackend, SpawnOpts, VmProcess, vm_process,
+    GuestImage, HypervisorBackend, SpawnOpts, SpawnResult, vm_process,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -51,7 +52,7 @@ impl QemuBackend {
 }
 
 impl HypervisorBackend for QemuBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
         let mut base_args = QemuBackend::base_args(opts);
         let proc = match &opts.guest {
             GuestImage::HermitImage(app) => {
@@ -156,7 +157,7 @@ impl QemuMicrovmBackend {
 }
 
 impl HypervisorBackend for QemuMicrovmBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
         let mut base_args = QemuMicrovmBackend::base_args(opts);
         let proc = match &opts.guest {
             GuestImage::HermitImage(app) => {
@@ -306,7 +307,7 @@ fn spawn_hermit_image(
     app: &Path,
     loader: Option<&Path>,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     let mut args = args;
     args_append_hermit_image(&mut args, app, loader);
     spawn_qemu(&args, capture_guest_output)
@@ -317,7 +318,7 @@ fn spawn_linux_image(
     disk: &Path,
     transport: &Transport,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     args.push("-drive".into());
     args.push(format!(
         "if=none,format=qcow2,readonly=on,file={},id=disk0",
@@ -342,7 +343,7 @@ fn spawn_linux_image_direct(
     initramfs: Option<&Path>,
     transport: &Transport,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     args.push("-kernel".into());
     args.push(path_display(kernel));
     if let Some(initramfs) = initramfs {
@@ -367,7 +368,7 @@ fn spawn_linux_elf(
     kernel: &Path,
     initramfs: Option<&Path>,
     capture_guest_output: bool,
-) -> Result<VmProcess> {
+) -> Result<SpawnResult> {
     args.push("-kernel".into());
     args.push(path_display(kernel));
     if let Some(initramfs) = initramfs {
@@ -377,7 +378,7 @@ fn spawn_linux_elf(
     spawn_qemu(&args, capture_guest_output)
 }
 
-fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> {
+fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<SpawnResult> {
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args(args);
     if capture_guest_output {
@@ -385,8 +386,12 @@ fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<VmProcess> 
     } else {
         cmd.stdout(Stdio::null());
     }
+    let vmm_spawn_start = Instant::now();
     let child = cmd.spawn().context("spawn qemu-system-x86_64")?;
-    Ok(vm_process(child))
+    Ok(SpawnResult {
+        vm: vm_process(child),
+        vmm_spawn_start,
+    })
 }
 
 pub(crate) fn path_display(path: &Path) -> String {

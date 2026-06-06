@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -9,7 +10,7 @@ use crate::hypervisor::NetworkConfig;
 
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args, tap_mac, GuestImage, HypervisorBackend,
-    SpawnOpts, VmProcess, vm_process,
+    SpawnOpts, SpawnResult, vm_process,
 };
 
 #[derive(Debug)]
@@ -115,7 +116,7 @@ impl FirecrackerBackend {
 }
 
 impl HypervisorBackend for FirecrackerBackend {
-    fn spawn(&self, opts: &SpawnOpts) -> Result<VmProcess> {
+    fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
         let dir = tempfile::Builder::new()
             .prefix("firecracker-vm-")
             .tempdir()
@@ -149,6 +150,7 @@ impl HypervisorBackend for FirecrackerBackend {
             cmd.stdout(Stdio::null());
         }
         cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
+        let vmm_spawn_start = Instant::now();
         let child = cmd.spawn().with_context(|| {
             format!(
                 "spawn {} with config {}",
@@ -157,7 +159,10 @@ impl HypervisorBackend for FirecrackerBackend {
             )
         })?;
 
-        Ok(vm_process(child))
+        Ok(SpawnResult {
+            vm: vm_process(child),
+            vmm_spawn_start,
+        })
     }
 }
 
