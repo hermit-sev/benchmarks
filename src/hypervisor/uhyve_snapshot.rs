@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::path::PathBuf;
 use std::str::FromStr;
-use std::sync::{Arc, Barrier, OnceLock};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
@@ -100,20 +100,14 @@ fn capture_shared_snapshot(
     ))
 }
 
-/// Spawn a thread to restore a guest from a shared snapshot.
-/// The `ready` barrier signals the calling thread that restore has finished.
 fn spawn_restore_thread(
     snapshot: Arc<Snapshot<DefaultBackend>>,
     opts: &SpawnOpts,
-    ready: Arc<Barrier>,
-    vmm_spawn_start: Arc<OnceLock<Instant>>,
 ) -> JoinHandle<Result<VmOutput>> {
     let restore = restore_options_from_spawn_opts(opts);
     thread::spawn(move || -> Result<VmOutput> {
-        let _ = vmm_spawn_start.set(Instant::now());
         let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
             .context("restore VM from snapshot")?;
-        ready.wait();
         let res = vm.run(None);
         anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
         Ok(VmOutput {
@@ -144,20 +138,11 @@ impl UhyveSnapshotBackend {
 
 impl HypervisorBackend for UhyveSnapshotBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
-        let ready = Arc::new(Barrier::new(2));
-        let vmm_spawn_start = Arc::new(OnceLock::new());
-        let handle = spawn_restore_thread(
-            Arc::clone(&self.snapshot),
-            opts,
-            Arc::clone(&ready),
-            Arc::clone(&vmm_spawn_start),
-        );
-        ready.wait();
+        let vmm_spawn_start = Instant::now();
+        let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts);
         Ok(SpawnResult {
             vm: VmProcess::Thread(handle),
-            vmm_spawn_start: *vmm_spawn_start
-                .get()
-                .context("VMM spawn start not recorded")?,
+            vmm_spawn_start,
         })
     }
 
@@ -166,31 +151,15 @@ impl HypervisorBackend for UhyveSnapshotBackend {
             bail!("concurrency must be at least 1");
         }
 
-        let ready = Arc::new(Barrier::new(concurrency + 1));
-        let mut pending = Vec::with_capacity(concurrency);
+        let mut spawns = Vec::with_capacity(concurrency);
         for _ in 0..concurrency {
-            let vmm_spawn_start = Arc::new(OnceLock::new());
-            let handle = spawn_restore_thread(
-                Arc::clone(&self.snapshot),
-                opts,
-                Arc::clone(&ready),
-                Arc::clone(&vmm_spawn_start),
-            );
-            pending.push((handle, vmm_spawn_start));
+            let vmm_spawn_start = Instant::now();
+            let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts);
+            spawns.push(SpawnResult {
+                vm: VmProcess::Thread(handle),
+                vmm_spawn_start,
+            });
         }
-        ready.wait();
-
-        let spawns = pending
-            .into_iter()
-            .map(|(handle, vmm_spawn_start)| -> Result<SpawnResult> {
-                Ok(SpawnResult {
-                    vm: VmProcess::Thread(handle),
-                    vmm_spawn_start: *vmm_spawn_start
-                        .get()
-                        .context("VMM spawn start not recorded")?,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
 
         Ok(VmBatch { spawns })
     }
