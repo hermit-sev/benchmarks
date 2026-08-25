@@ -1,6 +1,7 @@
 [submodule "uhyve"]
 	path = uhyve
 	url = git@github.com:hermit-os/uhyve-sev.git
+	branch = sev
 [submodule "images/kernel"]
 	path = images/kernel
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/kernel.git
