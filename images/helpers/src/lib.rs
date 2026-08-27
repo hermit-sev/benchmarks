@@ -23,8 +23,6 @@ pub fn power_off() -> ! {
         libc::sync();
         #[cfg(any(feature = "firecracker", feature = "qemu-microvm"))]
         let _ = libc::reboot(libc::RB_AUTOBOOT);
-        #[cfg(feature = "cloud-hypervisor")]
-        let _ = libc::reboot(libc::RB_POWER_OFF);
     }
     halt_forever()
 }

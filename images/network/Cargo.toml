@@ -4,7 +4,6 @@ edition = "2024"
 
 [features]
 application-shutdown = ["dep:helpers"]
-cloud-hypervisor = ["hermit/cloud-hypervisor"]
 default = []
 minimal_linux = ["dep:minimal-linux-setup"]
 pci-network = ["hermit/pci", "hermit/msix"]

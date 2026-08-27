@@ -5,7 +5,6 @@ edition = "2024"
 
 [features]
 application-shutdown = ["dep:helpers"]
-cloud-hypervisor = ["hermit/cloud-hypervisor"]
 default = []
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve"]
