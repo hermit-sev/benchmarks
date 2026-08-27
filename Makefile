@@ -3,6 +3,8 @@
 
 UHYVE_REPO ?= ./uhyve
 UHYVE_BIN := ./uhyve/target/release/uhyve
+HERMIT_REPO ?= ./hermit-rs
+
 FIRECRACKER_BIN := ./firecracker-tools/firecracker-v1.15.1-x86_64
 
 HELLO_ITERATIONS ?= 25
@@ -126,31 +128,47 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
 	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
 
+HERMIT_BUILD := $(IMAGES_BUILD)/hermit-kernel
+LIBHERMIT_UHYVE := $(HERMIT_BUILD)/libhermit-uhyve.a
+LIBHERMIT_PVH := $(HERMIT_BUILD)/libhermit-pvh.a
+LIBHERMIT_SEV_UHYVE := $(HERMIT_BUILD)/libhermit-sev-uhyve.a
+LIBHERMIT_SEV_PVH := $(HERMIT_BUILD)/libhermit-sev-pvh.a
+
+$(LIBHERMIT_UHYVE):
+	@mkdir -p $(dir $@)
+	cd hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --features uhyve,newlib,default,mman,virtio-fs --release
+	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+$(LIBHERMIT_SEV_UHYVE):
+	@mkdir -p $(dir $@)
+	cd hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --features uhyve,newlib,default,mman,virtio-fs,amd-sev --release
+	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+$(LIBHERMIT_PVH):
+	@mkdir -p $(dir $@)
+	cd hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock --release
+	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+$(LIBHERMIT_SEV_PVH):
+	@mkdir -p $(dir $@)
+	cd hermit-rs/kernel && \
+	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock,amd-sev --release
+	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
+
+
 numpy/x86_64-hermit-loader-x86_64: images/hermit-loader-x86_64
 	ln -s $(abspath $<) $@
 
 PYTHON_BUILD := $(IMAGES_BUILD)/python
-NUMPY_LIBHERMIT_UHYVE := $(PYTHON_BUILD)/libhermit-uhyve.a
-NUMPY_LIBHERMIT_PVH := $(PYTHON_BUILD)/libhermit-pvh.a
-
-$(NUMPY_LIBHERMIT_UHYVE):
-	@mkdir -p $(dir $@)
-	cd numpy/hermit-rs/kernel && \
-	    cargo xtask build --arch x86_64 --features uhyve,newlib,default,mman,virtio-fs --release
-	cp numpy/hermit-rs/kernel/target/x86_64/release/libhermit.a $@
-
-# MMIO virtio (qemu-microvm-hermit), matching build-*-hermit-pvh.
-$(NUMPY_LIBHERMIT_PVH):
-	@mkdir -p $(dir $@)
-	cd numpy/hermit-rs/kernel && \
-	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock --release
-	cp numpy/hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)  $(3)=build.sh extra flags
 define PYTHON_HERMIT_ROOT
-$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(PYTHON_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
+$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(KERNEL_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
 	@mkdir -p $(PYTHON_BUILD)/root-$(1)
-	cp $(PYTHON_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
+	cp $(KERNEL_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
 	cd numpy && ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
 	  --outdir ../$(PYTHON_BUILD)/root-$(1)
 	@touch $$@
