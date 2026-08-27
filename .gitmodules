@@ -11,10 +11,7 @@
 [submodule "numpy/python"]
 	path = numpy/python
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/python.git
-[submodule "numpy/hermit-rs"]
-	path = numpy/hermit-rs
-	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/hermit-rs.git
-	branch = plos-combined
 [submodule "hermit-rs"]
 	path = hermit-rs
 	url = git@github.com:zyuiop/hermit-rs.git
+	branch = uhyve
