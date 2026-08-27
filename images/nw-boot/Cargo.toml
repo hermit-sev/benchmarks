@@ -16,4 +16,4 @@ helpers = { path = "../helpers", optional = true }
 minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { git = "ssh://git@git-ce.rwth-aachen.de/acs/internal/publications/2026-plos-uhyve/hermit-rs.git", branch = "plos-combined" , default-features=false, features=["tcp", "virtio-net", "pci"]}
+hermit = { git = "ssh://git@github.com/zyuiop/hermit-rs.git", default-features=false, features=["tcp", "virtio-net", "pci"]}

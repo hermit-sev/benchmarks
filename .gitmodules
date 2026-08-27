@@ -2,9 +2,6 @@
 	path = uhyve
 	url = git@github.com:hermit-os/uhyve-sev.git
 	branch = sev
-[submodule "images/kernel"]
-	path = images/kernel
-	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/kernel.git
 [submodule "numpy/numpy"]
 	path = numpy/numpy
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/numpy.git
@@ -15,3 +12,6 @@
 	path = numpy/hermit-rs
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/hermit-rs.git
 	branch = plos-combined
+[submodule "hermit-rs"]
+	path = hermit-rs
+	url = git@github.com:zyuiop/hermit-rs.git
