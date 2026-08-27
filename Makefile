@@ -217,8 +217,7 @@ images-python-linux: \
 	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
 	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
 	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd-cloud-hypervisor.img
+	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img
 images-python: images-python-hermit images-python-linux
 
 # --- hypervisors ---
@@ -227,10 +226,6 @@ $(UHYVE_BIN):
 	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
 
 uhyve: $(UHYVE_BIN)
-
-cloud-hypervisor-static:
-	wget https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v52.0/cloud-hypervisor-static -O $@
-	chmod +x $@
 
 $(FIRECRACKER_BIN):
 	wget https://github.com/firecracker-microvm/firecracker/releases/download/v1.15.1/firecracker-v1.15.1-x86_64.tgz -O firecracker.tgz
@@ -297,7 +292,7 @@ endef
 
 # Usage: $(call APP_FOLDER_INIT_MUSL,slug,helpers-feature)
 #   slug            — hypervisor variant (fc|qemu|ch)
-#   helpers-feature — helpers crate feature (firecracker|qemu-microvm|cloud-hypervisor)
+#   helpers-feature — helpers crate feature (firecracker|qemu-microvm)
 #
 # Builds and stages the static musl PID-1 shim (images/minimal-linux-init-shim) per hypervisor.
 define APP_FOLDER_INIT_MUSL
@@ -321,7 +316,7 @@ endef
 # Usage: $(call APP_FOLDER_MINIMAL_INITRD,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT,shim-slug,initrd-suffix)
 #   GUEST_MOUNT   — initramfs directory name (e.g. python-root → /python-root)
 #   shim-slug     — fc|qemu|ch (matches minimal-linux-init-shim-musl-$(shim-slug))
-#   initrd-suffix — '' for Firecracker, -qemu-microvm, -cloud-hypervisor
+#   initrd-suffix — '' for Firecracker, -qemu-microvm
 define APP_FOLDER_MINIMAL_INITRD
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
 	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
@@ -338,7 +333,6 @@ $(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),))
 $(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),-firecracker))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),fc,))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),qemu,-qemu-microvm))
-$(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),ch,-cloud-hypervisor))
 
 $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
 	@echo "=== Building $$@ ==="
@@ -351,7 +345,6 @@ endef
 
 $(eval $(call APP_FOLDER_INIT_MUSL,fc,firecracker))
 $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
-$(eval $(call APP_FOLDER_INIT_MUSL,ch,cloud-hypervisor))
 
 # Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
 $(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux/.stamp,$(PYTHON_BUILD)/root-linux,python-root))
@@ -390,10 +383,6 @@ build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
 	cd images/$(1) && cargo rustc --release --features hermit/pvh --target x86_64-unknown-hermit -- -Crelocation-model=static
 
-# PCI virtio (cloud-hypervisor, firecracker); network workloads need both pci and CH boot support.
-build-$(1)-hermit-pvh-ch: ensure-rust-std-hermit
-	cd images/$(1) && cargo rustc --release --features hermit/pvh$(if $(filter network nw-boot,$(1)),$(comma)pci-network$(comma)cloud-hypervisor,$(comma)cloud-hypervisor) --target x86_64-unknown-hermit -- -Crelocation-model=static
-
 build-$(1)-linux:
 	cd images/$(1) && cargo build --release
 
@@ -402,9 +391,6 @@ build-$(1)-linux-musl-fc: ensure-rust-musl
 
 build-$(1)-linux-musl-qemu: ensure-rust-musl
 	cd images/$(1) && cargo build --release --features application-shutdown,helpers/qemu-microvm$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
-
-build-$(1)-linux-musl-ch: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features application-shutdown,helpers/cloud-hypervisor$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
@@ -448,13 +434,6 @@ $(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QE
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_QEMU),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_QEMU) $$$$stage/init && \
-	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
-	    rm -rf $$$$stage)
-
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd-cloud-hypervisor.img: $(LINUX_$(1)_MUSL_CH)
-	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_CH),\
-	  stage=$$$$(mktemp -d) && \
-	    cp $(LINUX_$(1)_MUSL_CH) $$$$stage/init && \
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage)
 endef
@@ -525,16 +504,6 @@ bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure
 	  $(if $(8),--app-folder-host $(abspath $(8)-pvh),) \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh-ch cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform cloud-hypervisor-hermit \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh-ch \
-	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-hermit.json \
-	  $(5)
-
 bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
@@ -571,18 +540,6 @@ bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-alma: cloud-hypervisor-static $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform cloud-hypervisor-linux-alma \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --disk $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 \
-	  --kernel $(ALMA_VMLINUX) \
-	  --initramfs $(ALMA_INITRAMFS) \
-	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-alma.json \
-	  $(5)
-
 bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
@@ -606,34 +563,20 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-cloud-hypervisor-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-cloud-hypervisor.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh cloud-hypervisor-static $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform cloud-hypervisor-linux-minimal \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-cloud-hypervisor.img \
-	  --out-file $(OUT_DIR)/$(1)__cloud-hypervisor-linux-minimal.json \
-	  $(5)
-
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
 	bench-$(1)-uhyve-snapshot-hermit \
 	bench-$(1)-qemu-hermit \
 	bench-$(1)-qemu-microvm-hermit \
-	bench-$(1)-cloud-hypervisor-hermit \
 	bench-$(1)-firecracker-hermit
 
 bench-$(1)-linux-alma: \
 	bench-$(1)-qemu-linux-alma \
-	bench-$(1)-firecracker-linux-alma \
-	bench-$(1)-cloud-hypervisor-linux-alma
+	bench-$(1)-firecracker-linux-alma
 
 bench-$(1)-linux-minimal: \
 	bench-$(1)-qemu-microvm-linux-minimal \
-	bench-$(1)-firecracker-linux-minimal \
-	bench-$(1)-cloud-hypervisor-linux-minimal
+	bench-$(1)-firecracker-linux-minimal
 endef
 
 # ----------------------------------------------------------------
@@ -662,8 +605,7 @@ bench-python-linux-minimal: \
 	bench-python-firecracker-linux-minimal
 bench-python-linux-alma: \
 	bench-python-qemu-linux-alma \
-	bench-python-firecracker-linux-alma \
-	bench-python-cloud-hypervisor-linux-alma
+	bench-python-firecracker-linux-alma
 bench-python: bench-python-hermit bench-python-linux-alma bench-python-linux-minimal
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal

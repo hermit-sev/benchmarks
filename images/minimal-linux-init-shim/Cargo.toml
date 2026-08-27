@@ -5,7 +5,6 @@ edition = "2024"
 [features]
 application-shutdown = ["dep:helpers"]
 default = []
-cloud-hypervisor = ["helpers/cloud-hypervisor"]
 firecracker = ["helpers/firecracker"]
 qemu-microvm = ["helpers/qemu-microvm"]
 minimal_linux = ["dep:minimal-linux-setup"]
