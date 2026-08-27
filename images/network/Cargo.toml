@@ -6,7 +6,7 @@ edition = "2024"
 application-shutdown = ["dep:helpers"]
 default = []
 minimal_linux = ["dep:minimal-linux-setup"]
-pci-network = ["hermit/pci", "hermit/msix"]
+pci-network = ["hermit/pci"]
 snapshot = ["uhyve"]
 uhyve = ["hermit/uhyve", "hermit/pci"]
 
