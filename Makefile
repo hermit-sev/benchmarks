@@ -166,9 +166,9 @@ PYTHON_BUILD := $(IMAGES_BUILD)/python
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)  $(3)=build.sh extra flags
 define PYTHON_HERMIT_ROOT
-$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(KERNEL_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
+$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
 	@mkdir -p $(PYTHON_BUILD)/root-$(1)
-	cp $(KERNEL_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
+	cp $(HERMIT_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
 	cd numpy && ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
 	  --outdir ../$(PYTHON_BUILD)/root-$(1)
 	@touch $$@
