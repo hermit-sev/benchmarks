@@ -1,0 +1,11 @@
+# Transient libhermit copies for docker build context (canonical artifacts: images/build/python/)
+libhermit.a
+libhermit-*.a
+libhermit/
+libhermit-pvh/
+
+# Makefile symlink into images/hermit-loader-x86_64
+x86_64-hermit-loader-x86_64
+
+valkey-benchmark
+valkey-server

@@ -2,11 +2,11 @@
 # Customize a Linux disk image for benchmark guests.
 #
 # Usage:
-#   virt-customize.sh IMAGE SERVICE_FILE [APP_FOLDER_DIR]
-#   virt-customize.sh IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR]
+#   virt-customize.sh IMAGE SERVICE_FILE [APP_FOLDER_DIR] [APP_FOLDER_DIR_TARGET]
+#   virt-customize.sh IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR] [APP_FOLDER_DIR_TARGET]
 #
 # When BENCHMARK_BINARY is "-", no /usr/local/bin/benchmark is installed.
-# APP_FOLDER_DIR, if set, is unpacked to /python-root via virt-customize --tar-in.
+# APP_FOLDER_DIR, if set, is unpacked to /APP_FOLDER_DIR_TARGET via virt-customize --tar-in.
 
 set -euo pipefail
 
@@ -24,11 +24,13 @@ if [[ -f "$1" && "$1" == *.service ]]; then
 	service=$1
 	shift
 	app_folder=${1:-}
+	app_folder_dir_target=${2:?/python-root}
 elif [[ $# -ge 2 ]]; then
 	benchmark=$1
 	service=$2
 	shift 2
 	app_folder=${1:-}
+	app_folder_dir_target=${2:?/python-root}
 else
 	echo "Usage: $0 IMAGE SERVICE_FILE [APP_FOLDER_DIR]" >&2
 	echo "       $0 IMAGE BENCHMARK_BINARY SERVICE_FILE [APP_FOLDER_DIR]" >&2
@@ -60,12 +62,11 @@ if [[ -n "$app_folder" ]]; then
 	# Pack directly from the source tree; tar preserves modes without a tmpfs cp step.
 	tar -C "$app_folder" --numeric-owner -cf "$stage/app.tar" .
 
-	echo "$0: packing python-root tree ($(du -sh "$app_folder" | awk '{print $1}'))" >&2
+	echo "$0: packing $app_folder_dir_target tree ($(du -sh "$app_folder" | awk '{print $1}'))" >&2
 	args+=(
-		--run-command 'rm -rf /python-root'
-		--mkdir /python-root
-		--tar-in "$stage/app.tar:/python-root"
-		--run-command 'test -x /python-root/bin/python3.11'
+		--run-command "rm -rf /$app_folder_dir_target"
+		--mkdir "/$app_folder_dir_target"
+		--tar-in "$stage/app.tar:/$app_folder_dir_target"
 	)
 fi
 

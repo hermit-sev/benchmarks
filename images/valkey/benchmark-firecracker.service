@@ -1,0 +1,15 @@
+[Unit]
+Description=Run Valkey
+After=basic.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/valkey-root/bin/valkey-server --protected-mode no
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+
+[Install]
+WantedBy=multi-user.target

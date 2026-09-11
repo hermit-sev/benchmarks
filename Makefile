@@ -16,6 +16,7 @@ SCALING_CONCURRENCIES ?= 1,10,100,1000
 OVERHEAD_ITERATIONS ?= 25
 OVERHEAD_CONCURRENCIES ?= 1,10,100
 OUT_DIR ?= results
+CONTAINER_RUNTIME ?= podman
 
 # Benchmark timeouts in seconds
 BENCH_TIMEOUT_HELLO ?= 300
@@ -220,6 +221,54 @@ images-python-linux: \
 	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img
 images-python: images-python-hermit images-python-linux
 
+# --- valkey ---
+
+VALKEY_BUILD := $(IMAGES_BUILD)/valkey
+
+# $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)
+define VALKEY_HERMIT_ROOT
+$(VALKEY_BUILD)/root-$(1)/valkey-server: $(HERMIT_BUILD)/libhermit-$(2).a valkey/valkey-hermit.dockerfile
+	@mkdir -p $(VALKEY_BUILD)/root-$(1)
+	cp $(HERMIT_BUILD)/libhermit-$(2).a valkey/libhermit-$(2).a
+	cd valkey && docker build -f valkey-hermit.dockerfile --output=$(VALKEY_BUILD)/root-$(1) .
+
+
+$(IMAGES_BUILD)/valkey-$(1): $(VALKEY_BUILD)/root-$(1)/valkey-server
+	ln -sfn $(abspath $(VALKEY_BUILD)/root-$(1))/valkey-server $@
+endef
+
+$(eval $(call VALKEY_HERMIT_ROOT,hermit,uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-snapshot,uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-pvh,pvh))
+
+
+$(VALKEY_BUILD)/valkey-benchmark: valkey/valkey-benchmark.dockerfile
+	@mkdir -p $(VALKEY_BUILD)/root-benchmark
+	cd valkey && $(CONTAINER_RUNTIME) build -f valkey-benchmark.dockerfile --output=$(VALKEY_BUILD)/root-benchmark .
+	ln -sfn $(abspath $(VALKEY_BUILD)/root-benchmark)/valkey-benchmark $@
+
+$(VALKEY_BUILD)/root-linux/bin/valkey-server: valkey/valkey-linux.dockerfile
+	@mkdir -p $(VALKEY_BUILD)/root-linux/bin
+	cd valkey && $(CONTAINER_RUNTIME) build -f valkey-linux.dockerfile --output=$(VALKEY_BUILD)/bin/root-linux .
+	@sync $(VALKEY_BUILD)/root-linux 2>/dev/null || sync
+
+$(VALKEY_BUILD)/root-linux/.tree.stamp: $(VALKEY_BUILD)/root-linux/bin/valkey-server
+	@touch $@
+
+.PHONY: images-valkey images-valkey-hermit images-valkey-linux
+images-valkey-hermit: \
+	$(IMAGES_BUILD)/valkey-hermit \
+	$(IMAGES_BUILD)/valkey-hermit-snapshot \
+	$(IMAGES_BUILD)/valkey-hermit-pvh
+images-valkey-linux: \
+	$(IMAGES_BUILD)/valkey-linux-alma.qcow2 \
+	$(IMAGES_BUILD)/valkey-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/valkey-linux-minimal-initrd.img \
+	$(IMAGES_BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
+images-valkey: images-valkey-hermit images-valkey-linux $(IMAGES_BUILD)/valkey-benchmark
+
+
+
 # --- hypervisors ---
 
 $(UHYVE_BIN):
@@ -302,14 +351,14 @@ build-minimal-linux-init-shim-musl-$(1): ensure-rust-musl
 $(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/minimal-linux-init-shim,build-minimal-linux-init-shim-musl-$(1)))
 endef
 
-# Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,unit-suffix)
+# Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,APP_FOLDER_NAME,unit-suffix)
 #   unit-suffix — '' for generic Alma, -firecracker for Firecracker-specific systemd unit
 define APP_FOLDER_LINUX_ALMA_QCOW
-$(IMAGES_BUILD)/$(1)-linux-alma$(4).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
-	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(4).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
+$(IMAGES_BUILD)/$(1)-linux-alma$(5).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
+	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(4).service $(3) && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(5).service $(3) $(4) && \
 	    mv -f "$$$$tmp" "$$@")
 endef
 
@@ -329,8 +378,8 @@ endef
 #   APP_FOLDER_DIR   — host directory copied to /$(GUEST_MOUNT) on Alma and packed into minimal initramfs
 #   GUEST_MOUNT      — guest directory name (e.g. python-root)
 define LINUX_APP_FOLDER_IMAGES
-$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),))
-$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),-firecracker))
+$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),$(4),))
+$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),$(4),-firecracker))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),fc,))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),qemu,-qemu-microvm))
 
@@ -348,6 +397,7 @@ $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
 
 # Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
 $(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux/.stamp,$(PYTHON_BUILD)/root-linux,python-root))
+$(eval $(call LINUX_APP_FOLDER_IMAGES,valkey,$(VALKEY_BUILD)/root-linux/.tree.stamp,$(VALKEY_BUILD)/root-linux,valkey-root))
 
 
 
@@ -443,7 +493,6 @@ $(eval $(call IMAGES,network))
 $(eval $(call IMAGES,scaling))
 $(eval $(call IMAGES,nw-boot))
 $(eval $(call IMAGES,memory-overhead))
-
 
 # -------------------------- benchmarks --------------------------
 #
