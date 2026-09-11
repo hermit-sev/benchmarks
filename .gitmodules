@@ -12,3 +12,7 @@
 	path = hermit-rs
 	url = git@github.com:zyuiop/hermit-rs.git
 	branch = uhyve
+[submodule "valkey/valkey"]
+	path = valkey/valkey
+	url = git@github.com:zyuiop/hermit-valkey.git
+	branch = 8.1.2-release
