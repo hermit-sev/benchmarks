@@ -3,7 +3,7 @@ mod firecracker;
 mod libkrun;
 mod qemu;
 mod uhyve;
-mod uhyve_snapshot;
+// mod uhyve_snapshot;
 mod virtiofsd;
 
 use std::fmt::Debug;
@@ -63,10 +63,10 @@ pub enum Platform {
     UhyveHermit,
     UhyveSnapshotHermit,
     QemuHermit,
+    QemuMicrovmHermit,
     QemuDiskLinux,
     QemuMicrovmDiskLinux,
     QemuMinimalLinux,
-    QemuMicrovmHermit,
     QemuMicrovmMinimalLinux,
     Firecracker,
     CloudHypervisor,
@@ -74,6 +74,12 @@ pub enum Platform {
 }
 
 impl Platform {
+    pub fn is_hermit(&self) -> bool {
+        matches!(self,
+            Self::UhyveHermit | Self::QemuHermit | Self::UhyveSnapshotHermit | Self::QemuMicrovmHermit
+        )
+    }
+
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "uhyve-hermit" => Ok(Self::UhyveHermit),
@@ -364,7 +370,10 @@ pub(crate) fn linux_setenv_tokens(opts: &SpawnOpts) -> Result<Vec<String>> {
 pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn HypervisorBackend>> {
     Ok(match platform {
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
-        Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
+        Platform::UhyveSnapshotHermit => {
+            unimplemented!("uhyve snapshot is not implemented");
+            // Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?)
+        },
         Platform::QemuHermit => Box::new(QemuBackend::new(QemuProfile::Hermit)?),
         Platform::QemuDiskLinux => Box::new(QemuBackend::new(QemuProfile::DiskLinux)?),
         Platform::QemuMicrovmDiskLinux => {
