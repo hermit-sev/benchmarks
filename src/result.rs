@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use crate::benchmarks::Benchmark;
 use anyhow::Context;
 use chrono::Utc;
 use serde::Serialize;

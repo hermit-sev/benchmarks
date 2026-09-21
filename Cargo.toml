@@ -16,3 +16,4 @@ serde_json = "1"
 tempfile = "3"
 thiserror = "2"
 uhyvelib = { package = "uhyve", path = "uhyve" }
+csv = "1.4.0"
