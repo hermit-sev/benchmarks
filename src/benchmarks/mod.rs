@@ -1,6 +1,9 @@
+use std::net::{SocketAddr, TcpStream};
+use std::thread;
+use std::time::{Duration, Instant};
 use crate::cli::BenchArgs;
 use crate::result::BenchmarkResult;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::ValueEnum;
 
 mod hello_world_duration;
@@ -9,8 +12,44 @@ mod nw_boot;
 mod network_throughput;
 mod python;
 mod scaling;
+mod valkey;
 
-pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
+/// Host-side gateway on the TAP bridge (`bridge0`).
+pub const HERMIT_GATEWAY: &str = "10.0.5.2";
+/// Guest address on the Hermit TAP network.
+pub const HERMIT_IP: &str = "10.0.5.3";
+pub const TAP_NAME: &str = "tap10";
+
+/// Try connecting to `peer_addr` up to `attempts` times, with `attempt_timeout`
+/// as the per-attempt connect cap.
+pub fn connect_retry_timeout(
+    peer_addr: &str,
+    attempt_timeout: Duration,
+    attempts: u32,
+) -> Result<TcpStream> {
+    let addr: SocketAddr = peer_addr
+        .parse()
+        .with_context(|| format!("parse {peer_addr} as SocketAddr"))?;
+    let mut last_err = None;
+    for i in 0..attempts {
+        let start = Instant::now();
+        match TcpStream::connect_timeout(&addr, attempt_timeout) {
+            Ok(s) => return Ok(s),
+            Err(e) => last_err = Some(e),
+        }
+        let is_last = i + 1 == attempts;
+        if !is_last {
+            if let Some(remaining) = attempt_timeout.checked_sub(start.elapsed()) {
+                thread::sleep(remaining);
+            }
+        }
+    }
+    Err(last_err.expect("attempts > 0")).with_context(|| {
+        format!("connect to {peer_addr} after {attempts} attempts of {attempt_timeout:?}")
+    })
+}
+
+pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use hello_world_duration::HelloWorldRoundtrip;
     use memory_overhead::MemoryOverhead;
     use nw_boot::NwBoot;
@@ -19,13 +58,13 @@ pub fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
     use scaling::Scaling;
 
     match args.benchmark {
-        BenchmarkKind::HelloWorldRoundtrip => HelloWorldRoundtrip::run(args),
-        BenchmarkKind::PythonRoundtrip => PythonRoundtrip::run(args),
-        BenchmarkKind::Scaling => Scaling::run(args),
-        BenchmarkKind::MemoryOverhead => MemoryOverhead::run(args),
-        BenchmarkKind::NetworkThroughputReceive => NetworkThroughputReceive::run(args),
-        BenchmarkKind::NetworkThroughputSend => NetworkThroughputSend::run(args),
-        BenchmarkKind::NwBoot => NwBoot::run(args),
+        BenchmarkKind::HelloWorldRoundtrip => Ok(vec![HelloWorldRoundtrip::run(args)?]),
+        BenchmarkKind::PythonRoundtrip => Ok(vec![PythonRoundtrip::run(args)?]),
+        BenchmarkKind::Scaling => Ok(vec![Scaling::run(args)?]),
+        BenchmarkKind::MemoryOverhead => Ok(vec![MemoryOverhead::run(args)?]),
+        BenchmarkKind::NetworkThroughputReceive => Ok(vec![NetworkThroughputReceive::run(args)?]),
+        BenchmarkKind::NetworkThroughputSend => Ok(vec![NetworkThroughputSend::run(args)?]),
+        BenchmarkKind::NwBoot => Ok(vec![NwBoot::run(args)?]),
     }
 }
 

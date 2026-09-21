@@ -60,6 +60,9 @@ pub struct RunArgs {
     /// Host directory mounted into the Hermit guest via virtio-fs.
     #[arg(long)]
     pub app_folder_host: Option<PathBuf>,
+
+    #[arg(long)]
+    pub sev: bool
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -78,6 +81,7 @@ pub struct BenchArgs {
     pub hypervisor_bin: Option<PathBuf>,
     pub app_folder_host: Option<PathBuf>,
     pub concurrency: usize,
+    pub sev: bool,
 }
 
 impl BenchArgs {
@@ -93,6 +97,7 @@ impl BenchArgs {
             initramfs: run.initramfs.clone(),
             hypervisor_bin: run.hypervisor_bin.clone(),
             app_folder_host: run.app_folder_host.clone(),
+            sev: run.sev,
             concurrency,
         }
     }

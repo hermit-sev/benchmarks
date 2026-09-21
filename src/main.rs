@@ -24,11 +24,14 @@ fn main() -> anyhow::Result<()> {
                 let bench_args = BenchArgs::from_run_args(&args, n);
                 let benchmark_result = benchmarks::run(&bench_args)?;
 
-                let path = output_path(&args.out_file, n, multi_concurrency);
-                benchmark_result
-                    .export(&path)
-                    .with_context(|| format!("export results to {}", path.display()))?;
-                println!("wrote {}", path.display());
+                for result in &benchmark_result {
+                    let path = output_path(&args.out_file, &result.benchmark, n, multi_concurrency);
+                    result
+                        .export(&path)
+                        .with_context(|| format!("export results to {}", path.display()))?;
+
+                    println!("wrote {}", path.display());
+                }
             }
         }
     }
@@ -36,7 +39,7 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn output_path(base: &Path, concurrency: usize, multi_concurrency: bool) -> PathBuf {
+fn output_path(base: &Path, name: &String, concurrency: usize, multi_concurrency: bool) -> PathBuf {
     if !multi_concurrency {
         return base.to_path_buf();
     }
@@ -47,5 +50,5 @@ fn output_path(base: &Path, concurrency: usize, multi_concurrency: bool) -> Path
         .and_then(|s| s.to_str())
         .unwrap_or("out");
     let ext = base.extension().and_then(|s| s.to_str()).unwrap_or("json");
-    parent.join(format!("{stem}__n{concurrency}.{ext}"))
+    parent.join(format!("{stem}_{name}__n{concurrency}.{ext}"))
 }

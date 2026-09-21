@@ -11,13 +11,9 @@ use crate::criterion_runner;
 use crate::hypervisor::{from_platform, HypervisorBackend, NetworkConfig, SpawnOpts};
 use crate::result::BenchmarkResult;
 
-use super::Benchmark;
+use super::{connect_retry_timeout, Benchmark};
+use super::{HERMIT_IP, HERMIT_GATEWAY, TAP_NAME};
 
-/// Host-side gateway on the TAP bridge (`bridge0`).
-const HERMIT_GATEWAY: &str = "10.0.5.2";
-/// Guest address on the Hermit TAP network.
-const HERMIT_IP: &str = "10.0.5.3";
-const TAP_NAME: &str = "tap10";
 const BENCH_PORT: u16 = 9975;
 const TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -189,35 +185,6 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
     stream
         .shutdown(Shutdown::Write)
         .context("half-close send stream")
-}
-
-/// Try connecting to `peer_addr` up to `attempts` times, with `attempt_timeout`
-/// as the per-attempt connect cap.
-fn connect_retry_timeout(
-    peer_addr: &str,
-    attempt_timeout: Duration,
-    attempts: u32,
-) -> Result<TcpStream> {
-    let addr: SocketAddr = peer_addr
-        .parse()
-        .with_context(|| format!("parse {peer_addr} as SocketAddr"))?;
-    let mut last_err = None;
-    for i in 0..attempts {
-        let start = Instant::now();
-        match TcpStream::connect_timeout(&addr, attempt_timeout) {
-            Ok(s) => return Ok(s),
-            Err(e) => last_err = Some(e),
-        }
-        let is_last = i + 1 == attempts;
-        if !is_last {
-            if let Some(remaining) = attempt_timeout.checked_sub(start.elapsed()) {
-                thread::sleep(remaining);
-            }
-        }
-    }
-    Err(last_err.expect("attempts > 0")).with_context(|| {
-        format!("connect to {peer_addr} after {attempts} attempts of {attempt_timeout:?}")
-    })
 }
 
 fn host_receive(bind_addr: &str) -> Result<()> {
