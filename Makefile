@@ -131,9 +131,9 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 
 HERMIT_BUILD := $(IMAGES_BUILD)/hermit-kernel
 LIBHERMIT_UHYVE := $(HERMIT_BUILD)/libhermit-uhyve.a
-LIBHERMIT_PVH := $(HERMIT_BUILD)/libhermit-pvh.a
+LIBHERMIT_RAW := $(HERMIT_BUILD)/libhermit-raw.a
 LIBHERMIT_SEV_UHYVE := $(HERMIT_BUILD)/libhermit-sev-uhyve.a
-LIBHERMIT_SEV_PVH := $(HERMIT_BUILD)/libhermit-sev-pvh.a
+LIBHERMIT_SEV_RAW := $(HERMIT_BUILD)/libhermit-sev-raw.a
 
 $(LIBHERMIT_UHYVE):
 	@mkdir -p $(dir $@)
@@ -147,16 +147,16 @@ $(LIBHERMIT_SEV_UHYVE):
 	    cargo xtask build --arch x86_64 --features uhyve,newlib,default,mman,virtio-fs,amd-sev --release
 	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
-$(LIBHERMIT_PVH):
+$(LIBHERMIT_RAW):
 	@mkdir -p $(dir $@)
 	cd hermit-rs/kernel && \
-	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock --release
+	    cargo xtask build --arch x86_64 --no-default-features --features hermit-entry,newlib,mman,virtio-fs,virtio-vsock --release
 	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
-$(LIBHERMIT_SEV_PVH):
+$(LIBHERMIT_SEV_RAW):
 	@mkdir -p $(dir $@)
 	cd hermit-rs/kernel && \
-	    cargo xtask build --arch x86_64 --no-default-features --features pvh,newlib,mman,virtio-fs,virtio-vsock,amd-sev --release
+	    cargo xtask build --arch x86_64 --no-default-features --features hermit-entry,newlib,mman,virtio-fs,virtio-vsock,amd-sev --release
 	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
 
@@ -165,7 +165,7 @@ numpy/x86_64-hermit-loader-x86_64: images/hermit-loader-x86_64
 
 PYTHON_BUILD := $(IMAGES_BUILD)/python
 
-# $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)  $(3)=build.sh extra flags
+# $(1)=root suffix  $(2)=libhermit slug (uhyve|raw)  $(3)=build.sh extra flags
 define PYTHON_HERMIT_ROOT
 $(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
 	@mkdir -p $(PYTHON_BUILD)/root-$(1)
@@ -181,20 +181,20 @@ endef
 
 $(eval $(call PYTHON_HERMIT_ROOT,hermit,uhyve,))
 $(eval $(call PYTHON_HERMIT_ROOT,hermit-snapshot,uhyve,--snapshot))
-$(eval $(call PYTHON_HERMIT_ROOT,hermit-pvh,pvh,))
+$(eval $(call PYTHON_HERMIT_ROOT,hermit-raw,raw,))
 
 # Symlinks so BENCHMARK(python,…) Hermit targets use the numpy-built ELF/tree.
-$(IMAGES_BUILD)/python-uhyve-hermit: $(PYTHON_BUILD)/root-hermit/.stamp
+$(IMAGES_BUILD)/python-hermit-uhyve: $(PYTHON_BUILD)/root-hermit/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-snapshot-hermit: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
+$(IMAGES_BUILD)/python-hermit-snapshot: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-snapshot)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-hermit-pvh: $(PYTHON_BUILD)/root-hermit-pvh/.stamp
+$(IMAGES_BUILD)/python-hermit-raw: $(PYTHON_BUILD)/root-hermit-raw/.stamp
 	@mkdir -p $(dir $@)
-	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-pvh)/bin/python3.11 $@
+	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-raw)/bin/python3.11 $@
 
 $(PYTHON_BUILD)/root-linux/.tree.stamp: numpy/build.sh numpy/numpy-linux.dockerfile
 	@mkdir -p $(PYTHON_BUILD)/root-linux
@@ -211,9 +211,9 @@ $(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
 
 .PHONY: images-python images-python-hermit images-python-linux
 images-python-hermit: \
-	$(IMAGES_BUILD)/python-uhyve-hermit \
-	$(IMAGES_BUILD)/python-snapshot-hermit \
-	$(IMAGES_BUILD)/python-hermit-pvh
+	$(IMAGES_BUILD)/python-hermit-uhyve \
+	$(IMAGES_BUILD)/python-hermit-snapshot \
+	$(IMAGES_BUILD)/python-hermit-raw
 images-python-linux: \
 	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
 	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
@@ -225,21 +225,22 @@ images-python: images-python-hermit images-python-linux
 
 VALKEY_BUILD := $(IMAGES_BUILD)/valkey
 
-# $(1)=root suffix  $(2)=libhermit slug (uhyve|pvh)
+# $(1)=root suffix  $(2)=libhermit slug (uhyve|raw)
 define VALKEY_HERMIT_ROOT
 $(VALKEY_BUILD)/root-$(1)/valkey-server: $(HERMIT_BUILD)/libhermit-$(2).a valkey/valkey-hermit.dockerfile
 	@mkdir -p $(VALKEY_BUILD)/root-$(1)
 	cp $(HERMIT_BUILD)/libhermit-$(2).a valkey/libhermit-$(2).a
-	cd valkey && docker build -f valkey-hermit.dockerfile --output=$(VALKEY_BUILD)/root-$(1) .
+	cd valkey && docker build -f valkey-hermit.dockerfile --build-arg LIBHERMIT=libhermit-$(2).a --output=$(VALKEY_BUILD)/root-$(1) .
 
 
 $(IMAGES_BUILD)/valkey-$(1): $(VALKEY_BUILD)/root-$(1)/valkey-server
 	ln -sfn $(abspath $(VALKEY_BUILD)/root-$(1))/valkey-server $@
 endef
 
-$(eval $(call VALKEY_HERMIT_ROOT,hermit,uhyve))
-$(eval $(call VALKEY_HERMIT_ROOT,hermit-snapshot,uhyve))
-$(eval $(call VALKEY_HERMIT_ROOT,hermit-pvh,pvh))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-uhyve,uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-raw,raw))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-uhyve-sev,sev-uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-raw-sev,sev-raw))
 
 
 $(VALKEY_BUILD)/valkey-benchmark: valkey/valkey-benchmark.dockerfile
@@ -257,15 +258,16 @@ $(VALKEY_BUILD)/root-linux/.tree.stamp: $(VALKEY_BUILD)/root-linux/bin/valkey-se
 
 .PHONY: images-valkey images-valkey-hermit images-valkey-linux
 images-valkey-hermit: \
-	$(IMAGES_BUILD)/valkey-hermit \
-	$(IMAGES_BUILD)/valkey-hermit-snapshot \
-	$(IMAGES_BUILD)/valkey-hermit-pvh
+	$(IMAGES_BUILD)/valkey-hermit-uhyve \
+	$(IMAGES_BUILD)/valkey-hermit-raw \
+	$(IMAGES_BUILD)/valkey-hermit-uhyve-sev \
+	$(IMAGES_BUILD)/valkey-hermit-raw-sev
 images-valkey-linux: \
 	$(IMAGES_BUILD)/valkey-linux-alma.qcow2 \
 	$(IMAGES_BUILD)/valkey-linux-alma-firecracker.qcow2 \
 	$(IMAGES_BUILD)/valkey-linux-minimal-initrd.img \
 	$(IMAGES_BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
-images-valkey: images-valkey-hermit images-valkey-linux $(IMAGES_BUILD)/valkey-benchmark
+images-valkey: images-valkey-hermit images-valkey-linux $(VALKEY_BUILD)/valkey-benchmark
 
 
 
@@ -408,8 +410,12 @@ comma := ,
 define IMAGES
 
 # Per-workload staged binaries
-$(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-uhyve-hermit)
-$(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-snapshot-hermit)
+$(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-uhyve)
+$(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-snapshot)
+$(eval HERMIT_$(1)_RAW := $(IMAGES_BUILD)/$(1)-hermit-raw)
+$(eval HERMIT_$(1)_SEV_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-sev-uhyve)
+$(eval HERMIT_$(1)_SEV_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-sev-snapshot)
+$(eval HERMIT_$(1)_SEV_RAW := $(IMAGES_BUILD)/$(1)-hermit-sev-raw)
 $(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
 $(eval HERMIT_$(1)_PVH_CH := $(IMAGES_BUILD)/$(1)-hermit-pvh-ch)
 $(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
@@ -444,6 +450,10 @@ build-$(1)-linux-musl-qemu: ensure-rust-musl
 
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_RAW),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-raw)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEV_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-sev-uhyve)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEV_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-sev-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEV_RAW),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-sev-raw)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
@@ -506,37 +516,37 @@ $(eval $(call IMAGES,memory-overhead))
 #   APP_FOLDER_BASE — optional Hermit virtio-fs host tree; variants use $(8), $(8)-snapshot, $(8)-pvh
 
 define BENCHMARK
-bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-uhyve-hermit $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
-bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-snapshot-hermit $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-snapshot-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-snapshot \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)-snapshot),) \
 	  $(5)
 
-bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-uhyve-hermit images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-uhyve-hermit \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve \
 	  --loader images/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
