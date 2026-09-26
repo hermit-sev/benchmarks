@@ -16,3 +16,6 @@
 	path = valkey/valkey
 	url = git@github.com:zyuiop/hermit-valkey.git
 	branch = 8.1.2-release
+[submodule "lighttpd/lighttpd1.4"]
+	path = lighttpd/lighttpd1.4
+	url = https://github.com/sarahspberrypi/lighttpd1.4.git
