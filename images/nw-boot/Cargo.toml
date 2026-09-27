@@ -7,7 +7,7 @@ application-shutdown = ["dep:helpers"]
 default = []
 minimal_linux = ["dep:minimal-linux-setup"]
 pci-network = ["hermit/pci"]
-snapshot = ["uhyve"]
+snapshot = ["uhyve", "hermit/snapshot"]
 uhyve = ["hermit/uhyve", "hermit/pci"]
 
 [dependencies]

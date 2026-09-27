@@ -5,7 +5,7 @@ edition = "2024"
 [features]
 application-shutdown = ["dep:helpers"]
 default = []
-snapshot = ["uhyve"]
+snapshot = ["uhyve", "hermit/snapshot"]
 uhyve = ["hermit/uhyve"]
 
 [dependencies]
