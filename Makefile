@@ -173,11 +173,16 @@ endef
 
 $(eval $(call PYTHON_HERMIT_ROOT,hermit,uhyve,))
 $(eval $(call PYTHON_HERMIT_ROOT,hermit-snapshot,uhyve,--snapshot))
+$(eval $(call PYTHON_HERMIT_ROOT,hermit-sev,sev-uhyve,))
 
 # Symlinks so BENCHMARK(python,…) Hermit targets use the numpy-built ELF/tree.
 $(IMAGES_BUILD)/python-hermit-uhyve: $(PYTHON_BUILD)/root-hermit/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit)/bin/python3.11 $@
+
+$(IMAGES_BUILD)/python-hermit-uhyve-sev: $(PYTHON_BUILD)/root-hermit-sev/.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-sev)/bin/python3.11 $@
 
 $(IMAGES_BUILD)/python-hermit-snapshot: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
 	@mkdir -p $(dir $@)
@@ -198,7 +203,8 @@ $(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
 
 .PHONY: images-python images-python-hermit images-python-linux
 images-python-hermit: \
-	$(IMAGES_BUILD)/python-hermit-uhyve
+	$(IMAGES_BUILD)/python-hermit-uhyve \
+	$(IMAGES_BUILD)/python-hermit-uhyve-sev
 #	$(IMAGES_BUILD)/python-hermit-snapshot
 images-python-linux: \
 	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
@@ -267,11 +273,16 @@ $(LIGHTTPD_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a $(LIGH
 endef
 
 $(eval $(call LIGHTTPD_HERMIT_ROOT,hermit,uhyve))
+$(eval $(call LIGHTTPD_HERMIT_ROOT,hermit-sev,sev-uhyve))
 
 # Symlinks so BENCHMARK(lighttpd,…) Hermit targets use the built ELF/tree.
 $(IMAGES_BUILD)/lighttpd-hermit-uhyve: $(LIGHTTPD_BUILD)/root-hermit/.tree.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit)/bin/lighttpd $@
+
+$(IMAGES_BUILD)/lighttpd-hermit-uhyve-sev: $(LIGHTTPD_BUILD)/root-hermit-sev/.tree.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit-sev)/bin/lighttpd $@
 
 $(LIGHTTPD_BUILD)/root-linux/.tree.stamp: $(LIGHTTPD_SRC) lighttpd/linux.cmake lighttpd/lighttpd-linux.dockerfile
 	cd lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(LIGHTTPD_BUILD)/root-linux
@@ -279,7 +290,8 @@ $(LIGHTTPD_BUILD)/root-linux/.tree.stamp: $(LIGHTTPD_SRC) lighttpd/linux.cmake l
 
 .PHONY: images-lighttpd images-lighttpd-hermit images-lighttpd-linux
 images-lighttpd-hermit: \
-	$(IMAGES_BUILD)/lighttpd-hermit-uhyve
+	$(IMAGES_BUILD)/lighttpd-hermit-uhyve \
+	$(IMAGES_BUILD)/lighttpd-hermit-uhyve-sev
 images-lighttpd-linux: \
 	$(IMAGES_BUILD)/lighttpd-linux-alma.qcow2 \
 	$(IMAGES_BUILD)/lighttpd-linux-alma-firecracker.qcow2 \
@@ -429,8 +441,7 @@ define IMAGES
 # Per-workload staged binaries
 $(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-uhyve)
 $(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-snapshot)
-$(eval HERMIT_$(1)_SEV_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-sev-uhyve)
-$(eval HERMIT_$(1)_SEV_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-sev-snapshot)
+$(eval HERMIT_$(1)_UHYVE_SEV := $(IMAGES_BUILD)/$(1)-hermit-uhyve-sev)
 $(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
 $(eval HERMIT_$(1)_PVH_CH := $(IMAGES_BUILD)/$(1)-hermit-pvh-ch)
 $(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
@@ -441,11 +452,14 @@ $(eval LINUX_$(1)_MUSL_CH := $(IMAGES_BUILD)/$(1)-linux-musl-ch)
 
 # --- rust build recipes ---
 
-.PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-snapshot build-$(1)-hermit-pvh build-$(1)-hermit-pvh-ch \
+.PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-uhyve-sev build-$(1)-hermit-snapshot build-$(1)-hermit-pvh build-$(1)-hermit-pvh-ch \
 	build-$(1)-linux build-$(1)-linux-musl-fc build-$(1)-linux-musl-qemu build-$(1)-linux-musl-ch
 
 build-$(1)-hermit-uhyve: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features uhyve --target x86_64-unknown-hermit
+
+build-$(1)-hermit-uhyve-sev: ensure-rust-std-hermit
+	cd images/$(1) && cargo build --release --features uhyve,hermit/amd-sev --target x86_64-unknown-hermit
 
 build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
@@ -465,8 +479,7 @@ build-$(1)-linux-musl-qemu: ensure-rust-musl
 
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEV_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-sev-uhyve)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEV_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-sev-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE_SEV),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve-sev)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
@@ -526,7 +539,7 @@ $(eval $(call IMAGES,memory-overhead))
 #   NETWORK    — non-empty adds ensure-tap-devices
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 #   TIMEOUT_SECS — wall-clock cap for one platform run (required)
-#   APP_FOLDER_BASE — optional Hermit virtio-fs host tree; variants use $(8), $(8)-snapshot, $(8)-pvh
+#   APP_FOLDER_BASE — optional Hermit virtio-fs host tree; variants use $(8), $(8)-snapshot, $(8)-pvh, $(8)-sev
 
 define BENCHMARK
 bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
@@ -539,6 +552,19 @@ bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve $(if $(4
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
+	  $(5)
+
+bench-$(1)-uhyve-sev-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve-sev $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform uhyve-hermit \
+	  --sev \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve-sev \
+	  --hypervisor-bin $(UHYVE_BIN) \
+	  --out-file $(OUT_DIR)/$(1)__uhyve-sev-hermit.json \
+	  $(if $(8),--app-folder-host $(abspath $(8)-sev),) \
 	  $(5)
 
 bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
@@ -642,6 +668,9 @@ bench-$(1)-hermit: \
 	bench-$(1)-firecracker-hermit
 #	bench-$(1)-uhyve-snapshot-hermit
 
+bench-$(1)-sev: \
+	bench-$(1)-uhyve-sev-hermit
+
 bench-$(1)-linux-alma: \
 	bench-$(1)-qemu-linux-alma \
 	bench-$(1)-firecracker-linux-alma
@@ -694,6 +723,11 @@ bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-
 
 
 bench-all: bench-hello bench-network bench-nw-boot bench-scaling bench-memory-overhead
+
+# Requires an AMD SEV-SNP capable host.
+bench-lighttpd-sev: bench-lighttpd-100-sev bench-lighttpd-10k-sev
+bench-all-sev: bench-hello-sev bench-network-send-sev bench-network-receive-sev bench-nw-boot-sev \
+	bench-scaling-sev bench-memory-overhead-sev
 
 clean:
 	$(SUDO_PREFIX) scripts/create_tap.sh --delete

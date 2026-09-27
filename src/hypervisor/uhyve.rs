@@ -30,6 +30,9 @@ impl HypervisorBackend for UhyveBackend {
                 cmd.arg("-c").arg(opts.nr_cpus.to_string());
                 cmd.arg("--file-isolation=none");
                 cmd.arg("--no-aslr");
+                if opts.sev {
+                    cmd.arg("--sev");
+                }
 
                 if let Some(mount) = &opts.app_folder {
                     cmd.arg("--file-mapping").arg(mount.uhyve_mapping());

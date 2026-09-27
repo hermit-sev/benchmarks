@@ -61,8 +61,9 @@ pub struct RunArgs {
     #[arg(long)]
     pub app_folder_host: Option<PathBuf>,
 
+    /// Run the guest with AMD SEV-SNP
     #[arg(long)]
-    pub sev: bool
+    pub sev: bool,
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -139,6 +140,10 @@ impl BenchArgs {
             }
         }
 
+        if self.sev && self.platform()? != Platform::UhyveHermit {
+            bail!("--sev is only supported with uhyve-hermit");
+        }
+
         let app_folder = self.app_folder_host.as_ref().map(|host_dir| AppFolderMount {
             host_dir: host_dir.clone(),
             guest_dir: "/python-root".into(),
@@ -157,6 +162,7 @@ impl BenchArgs {
             guest_env: Vec::new(),
             capture_guest_output: false,
             ip_addr: None,
+            sev: self.sev,
         })
     }
 

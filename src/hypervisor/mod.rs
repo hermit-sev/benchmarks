@@ -147,6 +147,8 @@ pub struct SpawnOpts {
     /// Capture guest serial output into a buffer.
     pub capture_guest_output: bool,
     pub ip_addr: Option<String>,
+    /// Run the guest with AMD SEV-SNP
+    pub sev: bool,
 }
 
 pub struct VmOutput {
