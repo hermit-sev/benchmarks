@@ -18,6 +18,8 @@ NW_BOOT_ITERATIONS ?= 25
 LIGHTTPD_ITERATIONS ?= 1
 LIGHTTPD_CONCURRENCIES ?= 1,2,4,8
 SCALING_ITERATIONS ?= 25
+VALKEY_ITERATIONS ?= 1
+VALKEY_CONCURRENCIES ?= 1,10,50,100
 SCALING_CONCURRENCIES ?= 1,10,100,1000
 OVERHEAD_ITERATIONS ?= 25
 OVERHEAD_CONCURRENCIES ?= 1,10,100
@@ -29,6 +31,7 @@ BENCH_TIMEOUT_HELLO ?= 300
 BENCH_TIMEOUT_NETWORK ?= 300
 BENCH_TIMEOUT_NW_BOOT ?= 300
 BENCH_TIMEOUT_LIGHTTPD ?= 150
+BENCH_TIMEOUT_VALKEY ?= 600
 BENCH_TIMEOUT_PYTHON ?= 600
 BENCH_TIMEOUT_SCALING ?= 1200
 BENCH_TIMEOUT_MEMORY_OVERHEAD ?= 900
@@ -223,32 +226,36 @@ VALKEY_BUILD := $(IMAGES_BUILD)/valkey
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|sev-uhyve)
 define VALKEY_HERMIT_ROOT
-$(VALKEY_BUILD)/root-$(1)/valkey-server: $(HERMIT_BUILD)/libhermit-$(2).a valkey/valkey-hermit.dockerfile
-	@mkdir -p $(VALKEY_BUILD)/root-$(1)
+$(VALKEY_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a valkey/build.sh valkey/valkey-hermit.dockerfile
 	cp $(HERMIT_BUILD)/libhermit-$(2).a valkey/libhermit-$(2).a
-	cd valkey && docker build -f valkey-hermit.dockerfile --build-arg LIBHERMIT=libhermit-$(2).a --output=$(VALKEY_BUILD)/root-$(1) .
-
-
-$(IMAGES_BUILD)/valkey-$(1): $(VALKEY_BUILD)/root-$(1)/valkey-server
-	ln -sfn $(abspath $(VALKEY_BUILD)/root-$(1))/valkey-server $@
+	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
+	  --outdir ../$(VALKEY_BUILD)/root-$(1)
+	@touch $$@
 endef
 
-$(eval $(call VALKEY_HERMIT_ROOT,hermit-uhyve,uhyve))
-$(eval $(call VALKEY_HERMIT_ROOT,hermit-uhyve-sev,sev-uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit,uhyve))
+$(eval $(call VALKEY_HERMIT_ROOT,hermit-sev,sev-uhyve))
 
+# Symlinks so BENCHMARK(valkey,…) Hermit targets use the built ELF.
+$(IMAGES_BUILD)/valkey-hermit-uhyve: $(VALKEY_BUILD)/root-hermit/.tree.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(VALKEY_BUILD)/root-hermit)/bin/valkey-server $@
 
-$(VALKEY_BUILD)/valkey-benchmark: valkey/valkey-benchmark.dockerfile
-	@mkdir -p $(VALKEY_BUILD)/root-benchmark
-	cd valkey && $(SUDO_PREFIX) $(CONTAINER_RUNTIME) build -f valkey-benchmark.dockerfile --output=$(VALKEY_BUILD)/root-benchmark .
-	ln -sfn $(abspath $(VALKEY_BUILD)/root-benchmark)/valkey-benchmark $@
+$(IMAGES_BUILD)/valkey-hermit-uhyve-sev: $(VALKEY_BUILD)/root-hermit-sev/.tree.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(VALKEY_BUILD)/root-hermit-sev)/bin/valkey-server $@
 
-$(VALKEY_BUILD)/root-linux/bin/valkey-server: valkey/valkey-linux.dockerfile
-	@mkdir -p $(VALKEY_BUILD)/root-linux/bin
-	cd valkey && $(SUDO_PREFIX) $(CONTAINER_RUNTIME) build -f valkey-linux.dockerfile --output=$(VALKEY_BUILD)/bin/root-linux .
-	@sync $(VALKEY_BUILD)/root-linux 2>/dev/null || sync
-
-$(VALKEY_BUILD)/root-linux/.tree.stamp: $(VALKEY_BUILD)/root-linux/bin/valkey-server
+$(VALKEY_BUILD)/root-linux/.tree.stamp: valkey/build.sh valkey/valkey-linux.dockerfile
+	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(VALKEY_BUILD)/root-linux
 	@touch $@
+
+# Host-side load generator.
+$(VALKEY_BUILD)/root-benchmark/.tree.stamp: valkey/build.sh valkey/valkey-benchmark.dockerfile
+	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --benchmark --outdir ../$(VALKEY_BUILD)/root-benchmark
+	@touch $@
+
+$(VALKEY_BUILD)/valkey-benchmark: $(VALKEY_BUILD)/root-benchmark/.tree.stamp
+	ln -sfn $(abspath $(VALKEY_BUILD)/root-benchmark)/bin/valkey-benchmark $@
 
 .PHONY: images-valkey images-valkey-hermit images-valkey-linux
 images-valkey-hermit: \
@@ -752,6 +759,7 @@ $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,,$(BENCH_TIMEOUT
 $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,,$(BENCH_TIMEOUT_PYTHON),,$(PYTHON_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,lighttpd-100,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,lighttpd-10k,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
+$(eval $(call BENCHMARK,valkey,valkey,$(VALKEY_ITERATIONS),1,--concurrency $(VALKEY_CONCURRENCIES),$(BENCH_TIMEOUT_VALKEY)))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
@@ -781,6 +789,11 @@ bench-lighttpd-uhyve-hermit: \
 LIGHTTPD_PLATFORMS := uhyve-hermit qemu-hermit qemu-linux-alma firecracker-linux-alma \
 	qemu-microvm-linux-minimal firecracker-linux-minimal
 bench-lighttpd: $(foreach size,100 10k,$(foreach p,$(LIGHTTPD_PLATFORMS),bench-lighttpd-$(size)-$(p)))
+# No PVH valkey image, so the Hermit variants are uhyve and qemu only.
+VALKEY_PLATFORMS := uhyve-hermit uhyve-sev-hermit qemu-hermit qemu-linux-alma firecracker-linux-alma \
+	qemu-microvm-linux-minimal firecracker-linux-minimal
+$(foreach p,$(VALKEY_PLATFORMS),$(eval bench-valkey-$(p): $(VALKEY_BUILD)/valkey-benchmark))
+bench-valkey: $(foreach p,$(filter-out uhyve-sev-hermit,$(VALKEY_PLATFORMS)),bench-valkey-$(p))
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
 

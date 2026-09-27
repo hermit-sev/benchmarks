@@ -8,6 +8,9 @@ Type=oneshot
 User=root
 StandardOutput=journal+console
 StandardError=journal+console
+ExecStartPre=/usr/sbin/ip link set eth0 up
+ExecStartPre=/usr/sbin/ip addr add ${ARG1}/24 dev eth0
+ExecStartPre=/usr/sbin/ip route add default via 10.0.5.2
 ExecStart=/valkey-root/bin/valkey-server --protected-mode no
 ExecStopPost=/usr/bin/systemctl --no-block poweroff
 

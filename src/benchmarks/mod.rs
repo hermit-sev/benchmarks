@@ -58,6 +58,7 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
     use python::PythonRoundtrip;
     use scaling::Scaling;
+    use valkey::Valkey;
 
     match args.benchmark {
         BenchmarkKind::HelloWorldRoundtrip => Ok(vec![HelloWorldRoundtrip::run(args)?]),
@@ -69,6 +70,7 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
         BenchmarkKind::NwBoot => Ok(vec![NwBoot::run(args)?]),
         BenchmarkKind::Lighttpd100 => Ok(vec![Lighttpd100::run(args)?]),
         BenchmarkKind::Lighttpd10k => Ok(vec![Lighttpd10k::run(args)?]),
+        BenchmarkKind::Valkey => Valkey::run(args),
     }
 }
 
@@ -128,4 +130,5 @@ pub enum BenchmarkKind {
     Lighttpd100,
     #[value(name = "lighttpd-10k")]
     Lighttpd10k,
+    Valkey,
 }

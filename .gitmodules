@@ -12,10 +12,9 @@
 	path = hermit-rs
 	url = git@github.com:hermit-sev/hermit-rs.git
 	branch = uhyve
-[submodule "valkey/valkey"]
-	path = valkey/valkey
-	url = git@github.com:zyuiop/hermit-valkey.git
-	branch = 8.1.2-release
 [submodule "lighttpd/lighttpd1.4"]
 	path = lighttpd/lighttpd1.4
 	url = https://github.com/sarahspberrypi/lighttpd1.4.git
+[submodule "valkey/valkey"]
+	path = valkey/valkey
+	url = git@github.com:hermit-sev/valkey.git
