@@ -167,7 +167,13 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 if let Some(ip_addr) = &opts.ip_addr {
                     args_append_args(
                         &mut base_args,
-                        format!("-ip {} {}", ip_addr, opts.kernel_args.join(" ")).as_str(),
+                        format!(
+                            "ip={}/24:{} {}",
+                            ip_addr,
+                            crate::benchmarks::HERMIT_GATEWAY,
+                            opts.kernel_args.join(" ")
+                        )
+                        .as_str(),
                     );
                 } else {
                     args_append_args(

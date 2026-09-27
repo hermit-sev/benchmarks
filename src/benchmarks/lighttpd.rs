@@ -9,7 +9,7 @@ use crate::hypervisor::{
 };
 use crate::result::BenchmarkResult;
 
-use super::{connect_retry_timeout, Benchmark, HERMIT_GATEWAY, HERMIT_IP, TAP_NAME};
+use super::{connect_retry_timeout, Benchmark, HERMIT_IP, TAP_NAME};
 
 const PORT: u16 = 9975;
 const WRK_CONNECTIONS: usize = 100;
@@ -119,8 +119,8 @@ fn lighttpd_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
                 guest_dir: "/lighttpd-root".into(),
                 virtiofs_tag: Some("lighttpd-root".into()),
             });
+            opts.ip_addr = Some(HERMIT_IP.into());
             opts.kernel_args = vec![
-                format!("ip={HERMIT_IP}/24:{HERMIT_GATEWAY}"),
                 "--".into(),
                 "-D".into(),
                 "-f".into(),
