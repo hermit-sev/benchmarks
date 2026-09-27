@@ -5,7 +5,11 @@ UHYVE_REPO ?= ./uhyve
 UHYVE_BIN := ./uhyve/target/release/uhyve
 HERMIT_REPO ?= ./hermit-rs
 
-FIRECRACKER_BIN := ./firecracker-tools/firecracker-v1.15.1-x86_64
+FIRECRACKER_BIN := ./firecracker/firecracker
+SNP_FW_BIN := ./firecracker/snp-fw.bin
+SNP_DIRECT_BOOT_FW_BIN := ./firecracker/snp-fw-directboot.bin
+FIRECRACKER_KERNEL_HASHER := ./firecracker/kernel-hasher
+FIRECRACKER_ALL := ./firecracker/.stamp
 
 HELLO_ITERATIONS ?= 25
 PYTHON_ITERATIONS ?= 25
@@ -307,10 +311,25 @@ $(UHYVE_BIN):
 uhyve: $(UHYVE_BIN)
 
 $(FIRECRACKER_BIN):
-	wget https://github.com/firecracker-microvm/firecracker/releases/download/v1.15.1/firecracker-v1.15.1-x86_64.tgz -O firecracker.tgz
-	tar -xzf firecracker.tgz
-	mv release-v1.15.1-x86_64/ firecracker-tools
-	rm firecracker.tgz
+	@mkdir -p firecracker
+	wget https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.2/firecracker -O $@
+	chmod +x $@
+
+$(SNP_FW_BIN):
+	@mkdir -p firecracker
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.26/snp-fw.bin -O $@
+
+$(FIRECRACKER_KERNEL_HASHER):
+	@mkdir -p firecracker
+	wget https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.26/kernel-hasher -O $@
+	chmod +x $@
+
+$(SNP_DIRECT_BOOT_FW_BIN):
+	@mkdir -p firecracker
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.26/snp-fw-directboot.bin -O $@
+
+$(FIRECRACKER_ALL): $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(FIRECRACKER_KERNEL_HASHER)
+	touch $@
 
 $(ALMA_BASE_IMAGE):
 	@mkdir -p $(IMAGES_BUILD)
@@ -613,6 +632,20 @@ bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
 
+bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(IMAGES_BUILD)/$(2)-hermit-severifast $(IMAGES_BUILD)/$(2)-hermit-severifast.hash $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-hermit \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-severifast \
+	  --kernel-hash $(IMAGES_BUILD)/$(2)-hermit-severifast.hash \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
+	  --sev \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit-severifast.json \
+	  $(5)
+
 bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
@@ -658,6 +691,36 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  $(5)
+
+bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-linux-minimal-severifast-bzimage \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage.hash \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --loader $(SNP_FW_BIN) \
+	  --sev \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  $(5)
+
+bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-linux-minimal-severifast-directboot \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh.hash \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
+	  --sev \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
