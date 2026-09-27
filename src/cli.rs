@@ -64,6 +64,10 @@ pub struct RunArgs {
     /// Run the guest with AMD SEV-SNP
     #[arg(long)]
     pub sev: bool,
+
+    /// Hash of the kernel, when running SEVeriFast
+    #[arg(long)]
+    pub kernel_hash: Option<PathBuf>
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -81,6 +85,7 @@ pub struct BenchArgs {
     pub initramfs: Option<PathBuf>,
     pub hypervisor_bin: Option<PathBuf>,
     pub app_folder_host: Option<PathBuf>,
+    pub kernel_hash: Option<PathBuf>,
     pub concurrency: usize,
     pub sev: bool,
 }
@@ -99,6 +104,7 @@ impl BenchArgs {
             hypervisor_bin: run.hypervisor_bin.clone(),
             app_folder_host: run.app_folder_host.clone(),
             sev: run.sev,
+            kernel_hash: run.kernel_hash.clone(),
             concurrency,
         }
     }
@@ -140,10 +146,6 @@ impl BenchArgs {
             }
         }
 
-        if self.sev && self.platform()? != Platform::UhyveHermit {
-            bail!("--sev is only supported with uhyve-hermit");
-        }
-
         let app_folder = self.app_folder_host.as_ref().map(|host_dir| AppFolderMount {
             host_dir: host_dir.clone(),
             guest_dir: "/python-root".into(),
@@ -163,6 +165,7 @@ impl BenchArgs {
             capture_guest_output: false,
             ip_addr: None,
             sev: self.sev,
+            kernel_hash: self.kernel_hash.clone(),
         })
     }
 

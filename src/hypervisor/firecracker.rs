@@ -83,6 +83,19 @@ impl FirecrackerBackend {
             }
         };
 
+        let sev_config =
+            opts.loader.as_ref().zip(opts.kernel_hash.as_ref())
+            .filter(|_| opts.sev)
+            .map(|(loader, hash)| SEVConfig {
+                firmware_path: loader.clone(),
+                policy: 5,
+                kernel_hash_path: hash.clone(),
+            });
+
+        if opts.sev && sev_config.is_none() {
+            bail!("--loader and --kernel-hash are required when running firecracker with SEV");
+        }
+
         let network_interfaces = if let Some(network) = &opts.network {
             match network {
                 NetworkConfig::Tap { name } => {
@@ -110,6 +123,7 @@ impl FirecrackerBackend {
                 mem_size_mib: opts.memory_mb,
                 smt: false,
             },
+            sev_config,
             network_interfaces,
         })
     }
@@ -175,6 +189,15 @@ struct VmConfig {
     machine_config: MachineConfiguration,
     #[serde(rename = "network-interfaces", skip_serializing_if = "Option::is_none")]
     network_interfaces: Option<Vec<NetworkInterface>>,
+    #[serde(rename = "sev-config")]
+    sev_config: Option<SEVConfig>
+}
+
+#[derive(Serialize, Debug)]
+struct SEVConfig {
+    firmware_path: PathBuf,
+    kernel_hash_path: PathBuf,
+    policy: u64
 }
 
 #[derive(Serialize, Debug)]

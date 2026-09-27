@@ -84,8 +84,7 @@ impl Platform {
             "qemu-minimal-linux" => Ok(Self::QemuMinimalLinux),
             "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
-            "firecracker" | "firecracker-hermit" | "firecracker-linux-alma"
-            | "firecracker-linux-minimal" => Ok(Self::Firecracker),
+            s if s.starts_with("firecracker") => Ok(Self::Firecracker),
             "cloud-hypervisor" | "cloud-hypervisor-hermit" | "cloud-hypervisor-linux-alma"
             | "cloud-hypervisor-linux-minimal" => Ok(Self::CloudHypervisor),
             "libkrun-alma-linux" => Ok(Self::LibkrunAlmaLinux),
@@ -135,7 +134,7 @@ pub struct SpawnOpts {
     pub nr_cpus: usize,
     pub memory_mb: u32,
     pub guest: GuestImage,
-    /// Hermit loader for QEMU
+    /// Firmware or loader for configurations that require it
     pub loader: Option<PathBuf>,
     pub network: Option<NetworkConfig>,
     /// Arguments forwarded to the guest kernel
@@ -147,7 +146,8 @@ pub struct SpawnOpts {
     /// Capture guest serial output into a buffer.
     pub capture_guest_output: bool,
     pub ip_addr: Option<String>,
-    /// Run the guest with AMD SEV-SNP
+    pub kernel_hash: Option<PathBuf>,
+    /// Should we use SEV or not
     pub sev: bool,
 }
 
