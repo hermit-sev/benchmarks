@@ -198,8 +198,8 @@ $(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
 
 .PHONY: images-python images-python-hermit images-python-linux
 images-python-hermit: \
-	$(IMAGES_BUILD)/python-hermit-uhyve \
-	$(IMAGES_BUILD)/python-hermit-snapshot
+	$(IMAGES_BUILD)/python-hermit-uhyve
+#	$(IMAGES_BUILD)/python-hermit-snapshot
 images-python-linux: \
 	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
 	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
@@ -637,10 +637,10 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
-	bench-$(1)-uhyve-snapshot-hermit \
 	bench-$(1)-qemu-hermit \
 	bench-$(1)-qemu-microvm-hermit \
 	bench-$(1)-firecracker-hermit
+#	bench-$(1)-uhyve-snapshot-hermit
 
 bench-$(1)-linux-alma: \
 	bench-$(1)-qemu-linux-alma \
@@ -672,8 +672,8 @@ bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux
 # Firecracker Hermit has no virtio-fs; python uses the minimal initrd guest only.
 bench-python-hermit: \
 	bench-python-uhyve-hermit \
-	bench-python-uhyve-snapshot-hermit \
 	bench-python-qemu-hermit
+#	bench-python-uhyve-snapshot-hermit
 bench-python-linux-minimal: \
 	bench-python-qemu-microvm-linux-minimal \
 	bench-python-firecracker-linux-minimal
