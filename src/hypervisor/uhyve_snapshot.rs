@@ -92,7 +92,7 @@ fn capture_shared_snapshot(
 
     let res = UhyveVm::<DefaultBackend>::new(kernel_path, params)
         .context("snapshot capture VM")?
-        .run(None);
+        .run();
     anyhow::ensure!(res.code == 0, "snapshot capture failed: {:?}", res.output);
     Ok(Arc::new(
         store
@@ -109,7 +109,7 @@ fn spawn_restore_thread(
     thread::spawn(move || -> Result<VmOutput> {
         let vm = UhyveVm::<DefaultBackend>::from_snapshot(snapshot.as_ref(), restore)
             .context("restore VM from snapshot")?;
-        let res = vm.run(None);
+        let res = vm.run();
         anyhow::ensure!(res.code == 0, "guest failed: {:?}", res.output);
         Ok(VmOutput {
             _exit_code: res.code,
