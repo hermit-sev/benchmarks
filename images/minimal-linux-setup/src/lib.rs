@@ -19,9 +19,10 @@ const IFACE: &str = "eth0";
 const GATEWAY: Ipv4Addr = Ipv4Addr::new(10, 0, 5, 2);
 const PREFIX_LEN: u8 = 24;
 
-/// Mount procfs and bring up the guest NIC when `ARG1=<addr>` is on the kernel cmdline.
+/// Mount procfs, create `/dev/null` and bring up the guest NIC when `ARG1=<addr>` is on the kernel cmdline.
 pub fn prepare() -> io::Result<()> {
     ensure_procfs()?;
+    ensure_dev_null()?;
     let Some(ip) = cmdline_value("ARG1=") else {
         return Ok(());
     };
@@ -123,6 +124,20 @@ fn ensure_procfs() -> io::Result<()> {
         }
     }
     PROC_MOUNTED.store(true, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+fn ensure_dev_null() -> io::Result<()> {
+    std::fs::create_dir_all("/dev")?;
+    let path = CString::new("/dev/null").unwrap();
+    let ret = unsafe { libc::mknod(path.as_ptr(), libc::S_IFCHR | 0o666, libc::makedev(1, 3)) };
+    if ret < 0 {
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::EEXIST) {
+            eprintln!("[minimal-linux] mknod /dev/null failed: {err}");
+            return Err(err);
+        }
+    }
     Ok(())
 }
 
