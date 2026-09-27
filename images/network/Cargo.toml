@@ -15,4 +15,4 @@ helpers = { path = "../helpers", optional = true }
 minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { git = "ssh://git@github.com/zyuiop/hermit-rs.git", default-features=false, features=["tcp", "virtio-net"]}
+hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net"]}

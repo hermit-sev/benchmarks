@@ -55,7 +55,6 @@ dependencies = [
 [[package]]
 name = "hermit"
 version = "0.13.2"
-source = "git+ssh://git@github.com/zyuiop/hermit-rs.git#0811bc50a56ab9c4d0df6a07839dd4d5a69504b4"
 dependencies = [
  "cc",
  "home",
