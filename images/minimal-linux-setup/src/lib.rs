@@ -33,15 +33,15 @@ pub fn prepare() -> io::Result<()> {
     bring_up_network(ip)
 }
 
-/// Program arguments from the kernel cmdline when PID 1 only receives `/init`.
+/// Program arguments from the kernel cmdline.
+///
+/// Always read from `/proc/cmdline`: the argv the kernel hands PID 1 starts
+/// with `/init` and silently drops tokens containing `.`.
 ///
 /// Boot parameters (`console=`, `reboot=`, …) are stripped; workload tokens
-/// (absolute paths and harness `key=value` args) are kept.
+/// (absolute paths, flags and harness `key=value` args) are kept.
 pub fn args() -> Vec<String> {
     let argv: Vec<String> = std::env::args().collect();
-    if argv.len() > 1 {
-        return argv;
-    }
     let _ = ensure_procfs();
     let Ok(cmdline) = std::fs::read_to_string("/proc/cmdline") else {
         return argv;
