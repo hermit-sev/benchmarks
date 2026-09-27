@@ -11,6 +11,8 @@ HELLO_ITERATIONS ?= 25
 PYTHON_ITERATIONS ?= 25
 NETWORK_ITERATIONS ?= 25
 NW_BOOT_ITERATIONS ?= 25
+LIGHTTPD_ITERATIONS ?= 1
+LIGHTTPD_CONCURRENCIES ?= 1,2,4,8
 SCALING_ITERATIONS ?= 25
 SCALING_CONCURRENCIES ?= 1,10,100,1000
 OVERHEAD_ITERATIONS ?= 25
@@ -22,6 +24,7 @@ CONTAINER_RUNTIME ?= podman
 BENCH_TIMEOUT_HELLO ?= 300
 BENCH_TIMEOUT_NETWORK ?= 300
 BENCH_TIMEOUT_NW_BOOT ?= 300
+BENCH_TIMEOUT_LIGHTTPD ?= 150
 BENCH_TIMEOUT_PYTHON ?= 600
 BENCH_TIMEOUT_SCALING ?= 1200
 BENCH_TIMEOUT_MEMORY_OVERHEAD ?= 900
@@ -269,7 +272,47 @@ images-valkey-linux: \
 	$(IMAGES_BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
 images-valkey: images-valkey-hermit images-valkey-linux $(VALKEY_BUILD)/valkey-benchmark
 
+# --- lighttpd ---
 
+LIGHTTPD_BUILD := $(IMAGES_BUILD)/lighttpd
+LIGHTTPD_SRC := lighttpd/build.sh lighttpd/lighttpd.conf lighttpd/options.cmake \
+	lighttpd/test100.html lighttpd/test10k.html
+
+# $(1)=root suffix  $(2)=libhermit slug (uhyve|raw)
+define LIGHTTPD_HERMIT_ROOT
+$(LIGHTTPD_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a $(LIGHTTPD_SRC) lighttpd/hermit.cmake lighttpd/lighttpd-hermit.dockerfile
+	cp $(HERMIT_BUILD)/libhermit-$(2).a lighttpd/libhermit-$(2).a
+	cd lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
+	  --outdir ../$(LIGHTTPD_BUILD)/root-$(1)
+	@touch $$@
+endef
+
+$(eval $(call LIGHTTPD_HERMIT_ROOT,hermit,uhyve))
+$(eval $(call LIGHTTPD_HERMIT_ROOT,hermit-raw,raw))
+
+# Symlinks so BENCHMARK(lighttpd,…) Hermit targets use the built ELF/tree.
+$(IMAGES_BUILD)/lighttpd-hermit-uhyve: $(LIGHTTPD_BUILD)/root-hermit/.tree.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit)/bin/lighttpd $@
+
+$(IMAGES_BUILD)/lighttpd-hermit-raw: $(LIGHTTPD_BUILD)/root-hermit-raw/.tree.stamp
+	@mkdir -p $(dir $@)
+	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit-raw)/bin/lighttpd $@
+
+$(LIGHTTPD_BUILD)/root-linux/.tree.stamp: $(LIGHTTPD_SRC) lighttpd/linux.cmake lighttpd/lighttpd-linux.dockerfile
+	cd lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(LIGHTTPD_BUILD)/root-linux
+	@touch $@
+
+.PHONY: images-lighttpd images-lighttpd-hermit images-lighttpd-linux
+images-lighttpd-hermit: \
+	$(IMAGES_BUILD)/lighttpd-hermit-uhyve \
+	$(IMAGES_BUILD)/lighttpd-hermit-raw
+images-lighttpd-linux: \
+	$(IMAGES_BUILD)/lighttpd-linux-alma.qcow2 \
+	$(IMAGES_BUILD)/lighttpd-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd.img \
+	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd-qemu-microvm.img
+images-lighttpd: images-lighttpd-hermit images-lighttpd-linux
 
 # --- hypervisors ---
 
@@ -400,6 +443,7 @@ $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
 # Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
 $(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux/.stamp,$(PYTHON_BUILD)/root-linux,python-root))
 $(eval $(call LINUX_APP_FOLDER_IMAGES,valkey,$(VALKEY_BUILD)/root-linux/.tree.stamp,$(VALKEY_BUILD)/root-linux,valkey-root))
+$(eval $(call LINUX_APP_FOLDER_IMAGES,lighttpd,$(LIGHTTPD_BUILD)/root-linux/.tree.stamp,$(LIGHTTPD_BUILD)/root-linux,lighttpd-root))
 
 
 
@@ -645,6 +689,8 @@ $(eval $(call BENCHMARK,network-send,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TI
 $(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TIMEOUT_NETWORK)))
 $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,,$(BENCH_TIMEOUT_NW_BOOT)))
 $(eval $(call BENCHMARK,python,python,$(PYTHON_ITERATIONS),,,$(BENCH_TIMEOUT_PYTHON),,$(PYTHON_BUILD)/root-hermit))
+$(eval $(call BENCHMARK,lighttpd-100,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
+$(eval $(call BENCHMARK,lighttpd-10k,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
@@ -666,6 +712,14 @@ bench-python-linux-alma: \
 	bench-python-qemu-linux-alma \
 	bench-python-firecracker-linux-alma
 bench-python: bench-python-hermit bench-python-linux-alma bench-python-linux-minimal
+bench-lighttpd-uhyve-hermit: \
+	bench-lighttpd-100-uhyve-hermit \
+	bench-lighttpd-10k-uhyve-hermit
+# Firecracker Hermit has no virtio-fs and there is no PVH lighttpd image, so the
+# macro's bench-lighttpd-*-hermit aggregates are not used here.
+LIGHTTPD_PLATFORMS := uhyve-hermit qemu-hermit qemu-linux-alma firecracker-linux-alma \
+	qemu-microvm-linux-minimal firecracker-linux-minimal
+bench-lighttpd: $(foreach size,100 10k,$(foreach p,$(LIGHTTPD_PLATFORMS),bench-lighttpd-$(size)-$(p)))
 bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
 

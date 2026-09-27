@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use clap::ValueEnum;
 
 mod hello_world_duration;
+mod lighttpd;
 mod memory_overhead;
 mod nw_boot;
 mod network_throughput;
@@ -51,6 +52,7 @@ pub fn connect_retry_timeout(
 
 pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use hello_world_duration::HelloWorldRoundtrip;
+    use lighttpd::{Lighttpd100, Lighttpd10k};
     use memory_overhead::MemoryOverhead;
     use nw_boot::NwBoot;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
@@ -65,6 +67,8 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
         BenchmarkKind::NetworkThroughputReceive => Ok(vec![NetworkThroughputReceive::run(args)?]),
         BenchmarkKind::NetworkThroughputSend => Ok(vec![NetworkThroughputSend::run(args)?]),
         BenchmarkKind::NwBoot => Ok(vec![NwBoot::run(args)?]),
+        BenchmarkKind::Lighttpd100 => Ok(vec![Lighttpd100::run(args)?]),
+        BenchmarkKind::Lighttpd10k => Ok(vec![Lighttpd10k::run(args)?]),
     }
 }
 
@@ -120,4 +124,8 @@ pub enum BenchmarkKind {
     NetworkThroughputSend,
     #[value(name = "nw-boot")]
     NwBoot,
+    #[value(name = "lighttpd-100")]
+    Lighttpd100,
+    #[value(name = "lighttpd-10k")]
+    Lighttpd10k,
 }

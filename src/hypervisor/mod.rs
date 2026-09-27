@@ -203,6 +203,14 @@ impl VmProcess {
         result
     }
 
+    /// Terminate a long-running guest (e.g. a server) and reap it.
+    pub fn kill(mut self) -> Result<()> {
+        if let VmProcess::Process { child } = &mut self {
+            child.kill().context("kill guest process")?;
+        }
+        self.wait().map(|_| ())
+    }
+
     /// Returns whether the guest has exited (non-blocking).
     pub fn is_finished(&mut self) -> Result<bool> {
         match self {

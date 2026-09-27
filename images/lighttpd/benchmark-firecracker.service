@@ -1,0 +1,18 @@
+[Unit]
+Description=Run lighttpd
+After=basic.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStartPre=/usr/sbin/ip link set eth0 up
+ExecStartPre=/usr/sbin/ip addr add ${ARG1}/24 dev eth0
+ExecStartPre=/usr/sbin/ip route add default via 10.0.5.2
+ExecStart=/lighttpd-root/bin/lighttpd -D -f /lighttpd-root/lighttpd.conf
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+
+[Install]
+WantedBy=multi-user.target
