@@ -173,7 +173,7 @@ define PYTHON_HERMIT_ROOT
 $(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
 	@mkdir -p $(PYTHON_BUILD)/root-$(1)
 	cp $(HERMIT_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
-	cd numpy && ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
+	cd numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
 	  --outdir ../$(PYTHON_BUILD)/root-$(1)
 	@touch $$@
 
@@ -201,7 +201,7 @@ $(IMAGES_BUILD)/python-hermit-raw: $(PYTHON_BUILD)/root-hermit-raw/.stamp
 
 $(PYTHON_BUILD)/root-linux/.tree.stamp: numpy/build.sh numpy/numpy-linux.dockerfile
 	@mkdir -p $(PYTHON_BUILD)/root-linux
-	cd numpy && ./build.sh --linux --outdir ../$(PYTHON_BUILD)/root-linux
+	cd numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(PYTHON_BUILD)/root-linux
 	@sync $(PYTHON_BUILD)/root-linux 2>/dev/null || sync
 	@touch $@
 
@@ -248,12 +248,12 @@ $(eval $(call VALKEY_HERMIT_ROOT,hermit-raw-sev,sev-raw))
 
 $(VALKEY_BUILD)/valkey-benchmark: valkey/valkey-benchmark.dockerfile
 	@mkdir -p $(VALKEY_BUILD)/root-benchmark
-	cd valkey && $(CONTAINER_RUNTIME) build -f valkey-benchmark.dockerfile --output=$(VALKEY_BUILD)/root-benchmark .
+	cd valkey && $(SUDO_PREFIX) $(CONTAINER_RUNTIME) build -f valkey-benchmark.dockerfile --output=$(VALKEY_BUILD)/root-benchmark .
 	ln -sfn $(abspath $(VALKEY_BUILD)/root-benchmark)/valkey-benchmark $@
 
 $(VALKEY_BUILD)/root-linux/bin/valkey-server: valkey/valkey-linux.dockerfile
 	@mkdir -p $(VALKEY_BUILD)/root-linux/bin
-	cd valkey && $(CONTAINER_RUNTIME) build -f valkey-linux.dockerfile --output=$(VALKEY_BUILD)/bin/root-linux .
+	cd valkey && $(SUDO_PREFIX) $(CONTAINER_RUNTIME) build -f valkey-linux.dockerfile --output=$(VALKEY_BUILD)/bin/root-linux .
 	@sync $(VALKEY_BUILD)/root-linux 2>/dev/null || sync
 
 $(VALKEY_BUILD)/root-linux/.tree.stamp: $(VALKEY_BUILD)/root-linux/bin/valkey-server
