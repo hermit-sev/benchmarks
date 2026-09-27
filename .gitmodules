@@ -1,6 +1,6 @@
 [submodule "uhyve"]
 	path = uhyve
-	url = git@github.com:hermit-os/uhyve-sev.git
+	url = git@github.com:hermit-sev/uhyve.git
 	branch = sev
 [submodule "numpy/numpy"]
 	path = numpy/numpy
@@ -10,7 +10,7 @@
 	url = git@git-ce.rwth-aachen.de:acs/internal/publications/2026-plos-uhyve/python.git
 [submodule "hermit-rs"]
 	path = hermit-rs
-	url = git@github.com:zyuiop/hermit-rs.git
+	url = git@github.com:hermit-sev/hermit-rs.git
 	branch = uhyve
 [submodule "valkey/valkey"]
 	path = valkey/valkey
