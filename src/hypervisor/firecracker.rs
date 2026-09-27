@@ -90,6 +90,7 @@ impl FirecrackerBackend {
                 firmware_path: loader.clone(),
                 policy: 5,
                 kernel_hash_path: hash.clone(),
+                initrd_hash_path: opts.initrd_hash.clone(),
             });
 
         if opts.sev && sev_config.is_none() {
@@ -197,6 +198,7 @@ struct VmConfig {
 struct SEVConfig {
     firmware_path: PathBuf,
     kernel_hash_path: PathBuf,
+    initrd_hash_path: Option<PathBuf>,
     policy: u64
 }
 

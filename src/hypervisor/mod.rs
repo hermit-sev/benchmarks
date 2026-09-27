@@ -147,6 +147,7 @@ pub struct SpawnOpts {
     pub capture_guest_output: bool,
     pub ip_addr: Option<String>,
     pub kernel_hash: Option<PathBuf>,
+    pub initrd_hash: Option<PathBuf>,
     /// Should we use SEV or not
     pub sev: bool,
 }

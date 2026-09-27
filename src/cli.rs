@@ -67,7 +67,11 @@ pub struct RunArgs {
 
     /// Hash of the kernel, when running SEVeriFast
     #[arg(long)]
-    pub kernel_hash: Option<PathBuf>
+    pub kernel_hash: Option<PathBuf>,
+
+    /// Hash of the initramfs, when running SEVeriFast
+    #[arg(long)]
+    pub initrd_hash: Option<PathBuf>
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -86,6 +90,7 @@ pub struct BenchArgs {
     pub hypervisor_bin: Option<PathBuf>,
     pub app_folder_host: Option<PathBuf>,
     pub kernel_hash: Option<PathBuf>,
+    pub initrd_hash: Option<PathBuf>,
     pub concurrency: usize,
     pub sev: bool,
 }
@@ -105,6 +110,7 @@ impl BenchArgs {
             app_folder_host: run.app_folder_host.clone(),
             sev: run.sev,
             kernel_hash: run.kernel_hash.clone(),
+            initrd_hash: run.initrd_hash.clone(),
             concurrency,
         }
     }
@@ -166,6 +172,7 @@ impl BenchArgs {
             ip_addr: None,
             sev: self.sev,
             kernel_hash: self.kernel_hash.clone(),
+            initrd_hash: self.initrd_hash.clone(),
         })
     }
 
