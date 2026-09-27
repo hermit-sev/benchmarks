@@ -59,7 +59,7 @@ impl HypervisorBackend for QemuBackend {
                 if !matches!(self.profile, QemuProfile::Hermit) {
                     bail!("this QEMU platform does not support Hermit images");
                 }
-                args_append_args(&mut base_args, opts.kernel_args.join(" ").as_str());
+                args_append_args(&mut base_args, &opts.hermit_kernel_args().join(" "));
                 let loader = opts.loader.as_ref().ok_or_else(|| {
                     anyhow::anyhow!("--loader is required when running Hermit on QEMU")
                 })?;
@@ -164,23 +164,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                 if !matches!(self.profile, QemuProfile::Hermit) {
                     bail!("this QEMU platform does not support Hermit images");
                 }
-                if let Some(ip_addr) = &opts.ip_addr {
-                    args_append_args(
-                        &mut base_args,
-                        format!(
-                            "ip={}/24:{} {}",
-                            ip_addr,
-                            crate::benchmarks::HERMIT_GATEWAY,
-                            opts.kernel_args.join(" ")
-                        )
-                        .as_str(),
-                    );
-                } else {
-                    args_append_args(
-                        &mut base_args,
-                        opts.kernel_args.join(" ").to_string().as_str(),
-                    );
-                }
+                args_append_args(&mut base_args, &opts.hermit_kernel_args().join(" "));
                 if opts.loader.is_some() {
                     return Err(anyhow::anyhow!(
                         "--loader is not supported when running Hermit on QEMU MicroVM"

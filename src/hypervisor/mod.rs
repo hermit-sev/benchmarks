@@ -151,6 +151,18 @@ pub struct SpawnOpts {
     pub sev: bool,
 }
 
+impl SpawnOpts {
+    /// Hermit kernel arguments: `ip=<addr>/24:<gateway>` when `ip_addr` is set, followed by `kernel_args`.
+    pub(crate) fn hermit_kernel_args(&self) -> Vec<String> {
+        let mut args = Vec::with_capacity(self.kernel_args.len() + 1);
+        if let Some(ip) = &self.ip_addr {
+            args.push(format!("ip={ip}/24:{}", crate::benchmarks::HERMIT_GATEWAY));
+        }
+        args.extend(self.kernel_args.iter().cloned());
+        args
+    }
+}
+
 pub struct VmOutput {
     pub _exit_code: i32,
     pub stdout: Option<String>,

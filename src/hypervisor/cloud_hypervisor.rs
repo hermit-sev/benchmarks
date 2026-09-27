@@ -35,7 +35,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
         let mut args = base_args(opts)?;
         match &opts.guest {
             GuestImage::HermitImage(app) => {
-                let cmdline = opts.kernel_args.join(" ");
+                let cmdline = opts.hermit_kernel_args().join(" ");
                 append_virtiofs(&self.virtiofsd, &mut args, opts)?;
                 spawn_pvh(args, app, &cmdline, opts.capture_guest_output)
             }

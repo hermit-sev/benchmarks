@@ -35,7 +35,7 @@ impl FirecrackerBackend {
                         "firecracker Hermit has no virtio-fs"
                     );
                 }
-                (path.clone(), None, None, opts.kernel_args.join(" "))
+                (path.clone(), None, None, opts.hermit_kernel_args().join(" "))
             }
             GuestImage::KernelAndInitrd { kernel, initramfs } => (
                 kernel.clone(),
