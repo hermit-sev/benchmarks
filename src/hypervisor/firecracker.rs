@@ -176,6 +176,9 @@ impl HypervisorBackend for FirecrackerBackend {
             cmd.stdout(Stdio::null());
         }
         cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
+
+        println!("CMD: {:?}", cmd);
+
         let vmm_spawn_start = Instant::now();
         let child = cmd.spawn().with_context(|| {
             format!(

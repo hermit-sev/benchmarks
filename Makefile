@@ -123,7 +123,8 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 	  -e CONFIG_X86_MPPARSE \
 	  --set-val CONFIG_VIRTIO_MMIO y \
 	  --set-val CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES y \
-	  --set-val CONFIG_VIRTIO_NET y
+	  --set-val CONFIG_VIRTIO_NET y \
+	  --set-val CONFIG_SEV_GUEST y
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
@@ -133,11 +134,19 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD_PVH)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
-	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH
+	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_SEV_GUEST
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
 	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
+
+
+$(IMAGES_BUILD)/linux-kernel/vmlinux.hash: $(IMAGES_BUILD)/linux-kernel/vmlinux
+	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinux > $(IMAGES_BUILD)/linux-kernel/vmlinux.hash
+
+$(IMAGES_BUILD)/linux-kernel/vmlinuz.hash: $(IMAGES_BUILD)/linux-kernel/vmlinuz
+	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinuz > $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash
+
 
 HERMIT_BUILD := $(IMAGES_BUILD)/hermit-kernel
 LIBHERMIT_UHYVE := $(HERMIT_BUILD)/libhermit-uhyve.a
@@ -319,7 +328,7 @@ uhyve: $(UHYVE_BIN)
 
 $(FIRECRACKER_BIN):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.2/firecracker -O $@
+	wget https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.3/firecracker -O $@
 	chmod +x $@
 
 $(SNP_FW_BIN):
@@ -550,6 +559,9 @@ $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage)
 
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img
+	sha256sum $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img | awk '{print $1}' | xxd -r -p > $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash
+
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_QEMU),\
 	  stage=$$$$(mktemp -d) && \
@@ -709,30 +721,32 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal-severifast-bzimage \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux-bzimage.hash \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_FW_BIN) \
 	  --sev \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal-severifast-directboot \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh.hash \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux.hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
