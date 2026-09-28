@@ -35,7 +35,7 @@ impl FirecrackerBackend {
                         "firecracker Hermit has no virtio-fs"
                     );
                 }
-                (path.clone(), None, None, opts.hermit_kernel_args().join(" "))
+                (path.clone(), None, None, format!("{} keep", opts.hermit_kernel_args().join(" ")))
             }
             GuestImage::KernelAndInitrd { kernel, initramfs } => (
                 kernel.clone(),
@@ -123,9 +123,17 @@ impl FirecrackerBackend {
                 vcpu_count: opts.nr_cpus,
                 mem_size_mib: opts.memory_mb,
                 smt: false,
+                huge_pages: "None".into(),
+                track_dirty_pages: false
             },
             sev_config,
             network_interfaces,
+
+            mmds_config: None,
+            metrics: None,
+            balloon: None,
+            vsock: None,
+            logger: None,
         })
     }
 }
@@ -158,7 +166,10 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg(&config_path)
             .arg("--log-path")
             .arg(&log_path)
-            .arg("--enable-pci");
+            .arg("--boot-timer")
+            .arg("--enable-pci")
+            .arg("--no-seccomp");
+
         if opts.capture_guest_output {
             cmd.stdout(Stdio::piped());
         } else {
@@ -191,7 +202,14 @@ struct VmConfig {
     #[serde(rename = "network-interfaces", skip_serializing_if = "Option::is_none")]
     network_interfaces: Option<Vec<NetworkInterface>>,
     #[serde(rename = "sev-config")]
-    sev_config: Option<SEVConfig>
+    sev_config: Option<SEVConfig>,
+
+    vsock: Option<()>,
+    logger: Option<()>,
+    metrics: Option<()>,
+    balloon: Option<()>,
+    #[serde(rename = "mmds-config")]
+    mmds_config: Option<()>,
 }
 
 #[derive(Serialize, Debug)]
@@ -223,6 +241,8 @@ struct MachineConfiguration {
     vcpu_count: usize,
     mem_size_mib: u32,
     smt: bool,
+    track_dirty_pages: bool,
+    huge_pages: String
 }
 
 #[derive(Serialize, Debug)]

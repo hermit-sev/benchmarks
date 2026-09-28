@@ -324,16 +324,16 @@ $(FIRECRACKER_BIN):
 
 $(SNP_FW_BIN):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28/snp-fw.bin -O $@
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw.bin -O $@
 
 $(FIRECRACKER_KERNEL_HASHER):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.26/kernel-hasher -O $@
+	wget https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.28/kernel-hasher -O $@
 	chmod +x $@
 
 $(SNP_DIRECT_BOOT_FW_BIN):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28/snp-fw-directboot.bin -O $@
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw-directboot.bin -O $@
 
 $(FIRECRACKER_ALL): $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(FIRECRACKER_KERNEL_HASHER)
 	touch $@
@@ -470,6 +470,7 @@ $(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-snapshot)
 $(eval HERMIT_$(1)_UHYVE_SEV := $(IMAGES_BUILD)/$(1)-hermit-uhyve-sev)
 $(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
 $(eval HERMIT_$(1)_PVH_CH := $(IMAGES_BUILD)/$(1)-hermit-pvh-ch)
+$(eval HERMIT_$(1)_SEVERIFAST := $(IMAGES_BUILD)/$(1)-hermit-severifast)
 $(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
 $(eval LINUX_$(1)_MUSL_FC := $(IMAGES_BUILD)/$(1)-linux-musl-fc)
 $(eval LINUX_$(1)_MUSL_QEMU := $(IMAGES_BUILD)/$(1)-linux-musl-qemu)
@@ -486,6 +487,9 @@ build-$(1)-hermit-uhyve: ensure-rust-std-hermit
 
 build-$(1)-hermit-uhyve-sev: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features uhyve,hermit/amd-sev --target x86_64-unknown-hermit
+
+build-$(1)-hermit-severifast: ensure-rust-std-hermit
+	cd images/$(1) && cargo build --release --features hermit/linux-boot,hermit/amd-sev --target x86_64-unknown-hermit
 
 build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
@@ -508,10 +512,14 @@ $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-h
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE_SEV),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve-sev)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEVERIFAST),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-severifast)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_FC),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-fc)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_QEMU),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-qemu)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
+
+$(HERMIT_$(1)_SEVERIFAST).hash: $(HERMIT_$(1)_SEVERIFAST) $(FIRECRACKER_KERNEL_HASHER)
+	$(FIRECRACKER_KERNEL_HASHER) $(HERMIT_$(1)_SEVERIFAST) > $(HERMIT_$(1)_SEVERIFAST).hash
 
 # --- qcow2 images ---
 
@@ -642,7 +650,7 @@ bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,
 bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(IMAGES_BUILD)/$(2)-hermit-severifast $(IMAGES_BUILD)/$(2)-hermit-severifast.hash $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-hermit \
+	  --platform firecracker-hermit-sev \
 	  --benchmark $(1) \
 	  --iterations $(3) \
 	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-severifast \
@@ -650,7 +658,7 @@ bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) 
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit-severifast.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit-sev.json \
 	  $(5)
 
 bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
@@ -735,7 +743,8 @@ bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
 	bench-$(1)-qemu-hermit \
 	bench-$(1)-qemu-microvm-hermit \
-	bench-$(1)-firecracker-hermit
+	bench-$(1)-firecracker-hermit \
+	bench-$(1)-firecracker-hermit-sev
 #	bench-$(1)-uhyve-snapshot-hermit
 
 bench-$(1)-sev: \
