@@ -324,7 +324,7 @@ $(FIRECRACKER_BIN):
 
 $(SNP_FW_BIN):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.26/snp-fw.bin -O $@
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28/snp-fw.bin -O $@
 
 $(FIRECRACKER_KERNEL_HASHER):
 	@mkdir -p firecracker
@@ -333,7 +333,7 @@ $(FIRECRACKER_KERNEL_HASHER):
 
 $(SNP_DIRECT_BOOT_FW_BIN):
 	@mkdir -p firecracker
-	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.26/snp-fw-directboot.bin -O $@
+	wget https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28/snp-fw-directboot.bin -O $@
 
 $(FIRECRACKER_ALL): $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(FIRECRACKER_KERNEL_HASHER)
 	touch $@
