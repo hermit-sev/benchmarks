@@ -848,7 +848,7 @@ bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
 
 
-bench-all: bench-hello bench-network bench-nw-boot bench-scaling bench-memory-overhead
+bench-all: bench-hello bench-network bench-nw-boot bench-memory-overhead bench-mem_hello bench-mem_nw-boot
 
 # Requires an AMD SEV-SNP capable host.
 bench-lighttpd-sev: bench-lighttpd-100-sev bench-lighttpd-10k-sev
