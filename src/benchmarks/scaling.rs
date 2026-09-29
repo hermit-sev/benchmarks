@@ -17,13 +17,13 @@ impl Benchmark for Scaling {
     }
 
     fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
-        if args.sev {
+        let concurrency = args.concurrency;
+        if args.sev && concurrency > 500 {
             anyhow::bail!("scaling is not supported with --sev (the number of SEV guests is limited)");
         }
-        let concurrency = args.concurrency;
 
         let backend = args.backend()?;
-        let opts = args.spawn_opts()?;
+        let opts = args.spawn_opts(None)?;
 
         let name = Self::criterion_name(&args.platform, Some(concurrency));
         let samples = criterion_runner::measure_time(&name, args.iterations, || {

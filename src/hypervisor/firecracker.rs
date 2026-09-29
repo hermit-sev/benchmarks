@@ -14,19 +14,9 @@ use super::{
 };
 
 #[derive(Debug)]
-pub struct FirecrackerBackend {
-    hypervisor_bin: PathBuf,
-}
+pub struct FirecrackerBackend;
 
 impl FirecrackerBackend {
-    pub fn new(opts: &SpawnOpts) -> Result<Self> {
-        let hypervisor_bin = opts
-            .hypervisor_bin
-            .clone()
-            .context("--hypervisor-bin is required for firecracker")?;
-        Ok(Self { hypervisor_bin })
-    }
-
     fn vm_config(opts: &SpawnOpts) -> Result<VmConfig> {
         let (kernel, initrd, drives, boot_args) = match &opts.guest {
             GuestImage::HermitImage(path) => {
@@ -160,7 +150,12 @@ impl HypervisorBackend for FirecrackerBackend {
             .keep()
             .map_err(|e| anyhow::anyhow!("keep firecracker log file: {e}"))?;
 
-        let mut cmd = Command::new(&self.hypervisor_bin);
+        let hypervisor_bin = opts
+            .hypervisor_bin
+            .as_ref()
+            .context("--hypervisor-bin is required for firecracker")?;
+
+        let mut cmd = Command::new(hypervisor_bin);
         cmd.arg("--no-api")
             .arg("--config-file")
             .arg(&config_path)
@@ -177,13 +172,11 @@ impl HypervisorBackend for FirecrackerBackend {
         }
         cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
 
-        println!("CMD: {:?}", cmd);
-
         let vmm_spawn_start = Instant::now();
         let child = cmd.spawn().with_context(|| {
             format!(
                 "spawn {} with config {}",
-                self.hypervisor_bin.display(),
+                hypervisor_bin.display(),
                 config_path.display()
             )
         })?;

@@ -114,6 +114,7 @@ pub(crate) fn criterion_name(
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum BenchmarkKind {
     #[value(name = "hello")]
+    #[value(alias("mem_hello"))]
     HelloWorldRoundtrip,
     #[value(name = "python")]
     PythonRoundtrip,
@@ -125,6 +126,7 @@ pub enum BenchmarkKind {
     #[value(name = "network-send")]
     NetworkThroughputSend,
     #[value(name = "nw-boot")]
+    #[value(alias("mem_nw-boot"))]
     NwBoot,
     #[value(name = "lighttpd-100")]
     Lighttpd100,

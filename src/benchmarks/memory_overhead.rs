@@ -23,7 +23,7 @@ impl Benchmark for MemoryOverhead {
     fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
         let concurrency = args.concurrency;
         let backend = args.backend()?;
-        let opts = args.spawn_opts()?;
+        let opts = args.spawn_opts(None)?;
 
         let name = Self::criterion_name(&args.platform, Some(concurrency));
         let samples = criterion_runner::measure_memory(&name, args.iterations, || {

@@ -30,6 +30,9 @@ pub struct RunArgs {
     #[arg(long)]
     pub iterations: usize,
 
+    #[arg(long, value_delimiter = ',', num_args = 1..)]
+    pub memory_mib: Option<Vec<u32>>,
+
     #[arg(long)]
     pub out_file: PathBuf,
 
@@ -92,11 +95,12 @@ pub struct BenchArgs {
     pub kernel_hash: Option<PathBuf>,
     pub initrd_hash: Option<PathBuf>,
     pub concurrency: usize,
+    pub memory_mib: Option<u32>,
     pub sev: bool,
 }
 
 impl BenchArgs {
-    pub fn from_run_args(run: &RunArgs, concurrency: usize) -> Self {
+    pub fn from_run_args(run: &RunArgs, concurrency: usize, memory_mib: Option<u32>) -> Self {
         Self {
             platform: run.platform.clone(),
             benchmark: run.benchmark,
@@ -111,6 +115,7 @@ impl BenchArgs {
             sev: run.sev,
             kernel_hash: run.kernel_hash.clone(),
             initrd_hash: run.initrd_hash.clone(),
+            memory_mib,
             concurrency,
         }
     }
@@ -119,7 +124,7 @@ impl BenchArgs {
         Platform::parse(&self.platform)
     }
 
-    pub(crate) fn spawn_opts(&self) -> Result<SpawnOpts> {
+    pub(crate) fn spawn_opts(&self, default_mem: Option<u32>) -> Result<SpawnOpts> {
         let guest = if let Some(path) = &self.hermit_image {
             GuestImage::HermitImage(path.clone())
         } else if let Some(disk) = &self.disk {
@@ -161,7 +166,7 @@ impl BenchArgs {
         Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),
             nr_cpus: 1,
-            memory_mb: 2048,
+            memory_mb: self.memory_mib.or(default_mem).unwrap_or(256),
             guest,
             loader: self.loader.clone(),
             network: None,
@@ -178,7 +183,7 @@ impl BenchArgs {
 
     pub(crate) fn backend(&self) -> Result<Box<dyn HypervisorBackend>> {
         let platform = self.platform()?;
-        let opts = self.spawn_opts()?;
+        let opts = self.spawn_opts(None)?;
         from_platform(platform, &opts)
     }
 }

@@ -21,6 +21,8 @@ SCALING_ITERATIONS ?= 25
 VALKEY_ITERATIONS ?= 1
 VALKEY_CONCURRENCIES ?= 1,10,50,100
 SCALING_CONCURRENCIES ?= 1,10,100,1000
+HELLO_MEMORY_SIZES ?= 128,256,512,1024,2048,4096
+NW_BOOT_MEMORY_SIZES ?= 128,256,512,1024,2048,4096
 OVERHEAD_ITERATIONS ?= 25
 OVERHEAD_CONCURRENCIES ?= 1,10,100
 OUT_DIR ?= results
@@ -804,6 +806,8 @@ $(eval $(call BENCHMARK,lighttpd-100,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurr
 $(eval $(call BENCHMARK,lighttpd-10k,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,valkey,valkey,$(VALKEY_ITERATIONS),1,--concurrency $(VALKEY_CONCURRENCIES),$(BENCH_TIMEOUT_VALKEY)))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
+$(eval $(call BENCHMARK,mem_hello,hello,$(HELLO_ITERATIONS),,--memory-mib $(HELLO_MEMORY_SIZES),$(BENCH_TIMEOUT_SCALING)))
+$(eval $(call BENCHMARK,mem_nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),,--memory-mib $(NW_BOOT_MEMORY_SIZES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
 bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
@@ -811,6 +815,8 @@ bench-network-send: bench-network-send-hermit bench-network-send-linux-alma benc
 bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma bench-network-receive-linux-minimal
 bench-network: bench-network-send bench-network-receive
 bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux-minimal
+bench-mem_hello: bench-mem_hello-hermit bench-mem_hello-linux-alma bench-mem_hello-linux-minimal
+bench-mem_nw-boot: bench-mem_nw-boot-hermit bench-mem_nw-boot-linux-alma bench-mem_nw-boot-linux-minimal
 
 # Firecracker Hermit has no virtio-fs; python uses the minimal initrd guest only.
 bench-python-hermit: \

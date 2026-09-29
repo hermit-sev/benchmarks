@@ -398,7 +398,7 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::QemuMicrovmMinimalLinux => {
             Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?)
         }
-        Platform::Firecracker => Box::new(firecracker::FirecrackerBackend::new(opts)?),
+        Platform::Firecracker => Box::new(firecracker::FirecrackerBackend),
         Platform::CloudHypervisor => Box::new(cloud_hypervisor::CloudHypervisorBackend::new()),
         Platform::LibkrunAlmaLinux => Box::new(libkrun::LibkrunBackend),
     })
