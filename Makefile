@@ -754,7 +754,7 @@ bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(ALMA_VMLINUZ) $(
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_FW_BIN) \
 	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-bzimage.json \
 	  $(5)
 
 bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUX) $(ALMA_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
@@ -770,7 +770,7 @@ bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-directboot.json \
 	  $(5)
 
 bench-$(1)-hermit: \
@@ -779,10 +779,6 @@ bench-$(1)-hermit: \
 	bench-$(1)-qemu-microvm-hermit \
 	bench-$(1)-firecracker-hermit \
 	bench-$(1)-firecracker-hermit-sev
-#	bench-$(1)-uhyve-snapshot-hermit
-
-bench-$(1)-sev: \
-	bench-$(1)-uhyve-sev-hermit
 
 bench-$(1)-linux-alma: \
 	bench-$(1)-qemu-linux-alma \
@@ -790,7 +786,11 @@ bench-$(1)-linux-alma: \
 
 bench-$(1)-linux-minimal: \
 	bench-$(1)-qemu-microvm-linux-minimal \
-	bench-$(1)-firecracker-linux-minimal
+	bench-$(1)-firecracker-linux-minimal \
+	bench-$(1)-firecracker-linux-alma-minimal \
+	bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage \
+	bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot
+
 endef
 
 # ----------------------------------------------------------------
