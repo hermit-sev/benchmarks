@@ -777,6 +777,7 @@ bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)
 
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
+	bench-$(1)-uhyve-sev-hermit \
 	bench-$(1)-qemu-hermit \
 	bench-$(1)-qemu-microvm-hermit \
 	bench-$(1)-firecracker-hermit \
