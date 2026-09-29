@@ -41,7 +41,7 @@ impl FirecrackerBackend {
                 kernel.clone(),
                 initramfs.clone(),
                 None,
-                minimal_linux_boot_args(opts),
+                format!("{} noapic noapictimer nosmp swiotlb=512 acpi=off i8042.noaux i8042.nopnp i8042.dumbkbd i8042.nomux", minimal_linux_boot_args(opts)),
             ),
             GuestImage::LinuxImage {
                 disk,

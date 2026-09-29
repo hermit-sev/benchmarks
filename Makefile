@@ -121,10 +121,11 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config \
 	  -e CONFIG_BLK_DEV_INITRD \
 	  -e CONFIG_X86_MPPARSE \
+	  -e CONFIG_SEV_GUEST \
+	  -e CONFIG_AMD_MEM_ENCRYPT \
 	  --set-val CONFIG_VIRTIO_MMIO y \
 	  --set-val CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES y \
-	  --set-val CONFIG_VIRTIO_NET y \
-	  --set-val CONFIG_SEV_GUEST y
+	  --set-val CONFIG_VIRTIO_NET y
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
@@ -134,7 +135,7 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD_PVH)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
-	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_SEV_GUEST
+	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_SEV_GUEST -e CONFIG_AMD_MEM_ENCRYPT
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
@@ -359,6 +360,13 @@ $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) &: $(IMAGES_BUILD)/hello-linux-alma.qcow2
 
 $(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
+
+$(ALMA_VMLINUX).hash: $(ALMA_VMLINUX)
+	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUX) > $(ALMA_VMLINUX).hash
+
+$(ALMA_VMLINUZ).hash: $(ALMA_VMLINUZ)
+	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUZ) > $(ALMA_VMLINUZ).hash
+
 
 images/hermit-loader-x86_64:
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64 -O $@
@@ -721,14 +729,26 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-alma-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(ALMA_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-minimal-severifast-bzimage \
+	  --platform firecracker-linux-alma-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash \
+	  --kernel $(ALMA_VMLINUZ) \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  $(5)
+
+bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(ALMA_VMLINUZ) $(ALMA_VMLINUZ).hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-linux-alma-minimal-severifast-bzimage \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --kernel $(ALMA_VMLINUZ) \
+	  --kernel-hash $(ALMA_VMLINUZ).hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
@@ -737,14 +757,14 @@ bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-li
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUX) $(ALMA_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-minimal-severifast-directboot \
+	  --platform firecracker-linux-alma-minimal-severifast-directboot \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux.hash \
+	  --kernel $(ALMA_VMLINUX) \
+	  --kernel-hash $(ALMA_VMLINUX).hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
