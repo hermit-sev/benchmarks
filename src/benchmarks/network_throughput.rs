@@ -15,7 +15,7 @@ use super::{connect_retry_timeout, Benchmark};
 use super::{HERMIT_GATEWAY, HERMIT_IP, TAP_NAME};
 
 const BENCH_PORT: u16 = 9975;
-const TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const TOTAL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
 pub struct NetworkThroughputReceive;
 
