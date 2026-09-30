@@ -55,6 +55,8 @@ KERNEL_SRC := images/linux-kernel/linux-7.0.9
 KERNEL_BUILD := $(abspath $(IMAGES_BUILD)/linux-kernel/build)
 KERNEL_BUILD_PVH := $(abspath $(IMAGES_BUILD)/linux-kernel/build-pvh)
 
+GRAMINE_BIN := ./gramine-tdx/bin/gramine-tdx
+
 ALMA_BASE_IMAGE := $(IMAGES_BUILD)/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 
 ALMA_VMLINUZ := $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz
@@ -116,6 +118,15 @@ define KERNEL_BUILD_WITH_RETRY
 	  attempt=$$((attempt + 1)); \
 	done
 endef
+
+$(GRAMINE_BUILD): $(GRAMINE_SRC)
+	@mkdir -p $(GRAMINE_BUILD)
+	meson setup  $(GRAMINE_BUILD) $(GRAMINE_SRC) --buildtype release \
+		-Dskeleton=enabled -Ddirect=enabled -Dsgx=enabled -Dvm=enabled -Dtdx=enabled \
+		--prefix $(abspath $GRAMINE_BUILD)
+	ninja -C $(GRAMINE_BUILD)
+	ninja -C $(GRAMINE_BUILD) install
+
 
 $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
@@ -328,6 +339,9 @@ $(UHYVE_BIN):
 	cargo build --release --manifest-path $(UHYVE_REPO)/Cargo.toml
 
 uhyve: $(UHYVE_BIN)
+
+$(GRAMINE_BIN):
+	docker build gramine-tdx/ --output ./gramine-tdx/
 
 $(FIRECRACKER_BIN):
 	@mkdir -p firecracker
