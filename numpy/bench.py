@@ -309,7 +309,7 @@ class MatmulStrided(Benchmark):
         return np.matmul(self.a1, self.a2)
 
 
-STRESS_DURATION = 0.01
+STRESS_DURATION = 0.1
 
 BENCHES = [
     LinalgSmallArrays(),
