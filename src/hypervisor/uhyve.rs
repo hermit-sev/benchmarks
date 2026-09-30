@@ -1,9 +1,8 @@
-use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 
-use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, SpawnResult, vm_process};
+use super::{spawn_vm, GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, SpawnResult};
 
 #[derive(Debug)]
 pub struct UhyveBackend {
@@ -44,27 +43,15 @@ impl HypervisorBackend for UhyveBackend {
                     });
                 }
 
-                if opts.capture_guest_output {
-                    cmd.stdout(Stdio::piped());
-                } else {
-                    cmd.stdout(Stdio::null());
-                }
-
                 cmd.arg("--");
                 cmd.args(opts.hermit_kernel_args());
 
-                let vmm_spawn_start = Instant::now();
-                let child = cmd.spawn().with_context(|| {
+                spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
                     format!(
                         "spawn {} with hermit image {}",
                         self.binary.display(),
                         app.display()
                     )
-                })?;
-
-                Ok(SpawnResult {
-                    vm: vm_process(child),
-                    vmm_spawn_start,
                 })
             }
             GuestImage::LinuxImage { .. } => bail!("uhyve does not support Linux disk images"),

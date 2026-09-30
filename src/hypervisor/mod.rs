@@ -9,7 +9,7 @@ mod virtiofsd;
 use std::fmt::Debug;
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -176,33 +176,84 @@ pub struct SpawnResult {
 }
 
 pub enum VmProcess {
-    Process { child: Child },
+    Process {
+        child: Child,
+        stdout: Option<JoinHandle<Result<String>>>,
+    },
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
 }
 
-pub(crate) fn vm_process(child: Child) -> VmProcess {
-    VmProcess::Process { child }
+/// when env `OUTPUT=1`: mirror hypervisor output to stdout/stderr
+pub(crate) fn output_enabled() -> bool {
+    std::env::var_os("OUTPUT").is_some_and(|v| v == "1")
 }
 
-fn enlarge_pipe_buffer(fd: std::os::unix::io::RawFd) {
-    const DESIRED: i32 = 1024 * 1024;
-    let _ = unsafe { libc::fcntl(fd, libc::F_SETPIPE_SZ, DESIRED) };
+/// Stderr for hypervisors that are noisy during normal operation.
+pub(crate) fn hypervisor_stderr() -> Stdio {
+    if output_enabled() {
+        Stdio::inherit()
+    } else {
+        Stdio::null()
+    }
+}
+
+/// Spawn a hypervisor process. Its stdout is captured if `capture_guest_output` or
+/// [`output_enabled`] is set (and echoed in the latter case), and discarded otherwise.
+pub(crate) fn spawn_vm(mut cmd: Command, capture_guest_output: bool) -> Result<SpawnResult> {
+    let forward = capture_guest_output || output_enabled();
+    cmd.stdout(if forward { Stdio::piped() } else { Stdio::null() });
+
+    let vmm_spawn_start = Instant::now();
+    let mut child = cmd.spawn()?;
+    let stdout = child
+        .stdout
+        .take()
+        .map(forward_output);
+
+    Ok(SpawnResult {
+        vm: VmProcess::Process { child, stdout },
+        vmm_spawn_start,
+    })
+}
+
+fn forward_output(mut stdout: std::process::ChildStdout) -> JoinHandle<Result<String>> {
+    let echo = output_enabled();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let mut captured = Vec::with_capacity(128 * 1024);
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = stdout.read(&mut buf).context("read guest stdout")?;
+            if n == 0 {
+                break;
+            }
+            if echo {
+                let mut out = std::io::stdout().lock();
+                out.write_all(&buf[..n])?;
+                out.flush()?;
+            }
+            captured.extend_from_slice(&buf[..n]);
+        }
+        Ok(String::from_utf8_lossy(&captured).into_owned())
+    })
 }
 
 impl VmProcess {
-    /// Block until the guest has finished. `stdout` is `Some` only when the guest
-    /// was spawned with piped stdout ([`SpawnOpts::capture_guest_output`]).
+    /// Block until the guest has finished. `stdout` is `Some` when
+    /// [`SpawnOpts::capture_guest_output`] or [`output_enabled`] is set.
     pub fn wait(self) -> Result<VmOutput> {
         let pid = self.pid();
         let result = match self {
-            VmProcess::Process { mut child } => {
-                let stdout = child.stdout.take();
-                if let Some(stdout) = stdout.as_ref() {
-                    use std::os::unix::io::AsRawFd;
-                    enlarge_pipe_buffer(stdout.as_raw_fd());
-                }
+            VmProcess::Process { mut child, stdout } => {
                 let status = child.wait().context("wait for guest process")?;
-                let stdout = stdout.map(stdout_to_string).transpose()?;
+                let stdout = match stdout {
+                    Some(handle) => Some(
+                        handle
+                            .join()
+                            .map_err(|_| anyhow::anyhow!("guest stdout thread panicked"))??,
+                    ),
+                    None => None,
+                };
                 Ok(VmOutput {
                     _exit_code: status.code().unwrap_or(-1),
                     stdout,
@@ -220,7 +271,7 @@ impl VmProcess {
 
     /// Terminate a long-running guest (e.g. a server) and reap it.
     pub fn kill(mut self) -> Result<()> {
-        if let VmProcess::Process { child } = &mut self {
+        if let VmProcess::Process { child, .. } = &mut self {
             child.kill().context("kill guest process")?;
         }
         self.wait().map(|_| ())
@@ -290,15 +341,6 @@ pub(crate) fn tap_mac(tap_name: &str) -> Result<String> {
         bail!("invalid MAC address for {tap_name}: {mac:?}");
     }
     Ok(mac)
-}
-
-fn stdout_to_string(mut stdout: std::process::ChildStdout) -> Result<String> {
-    use std::io::Read;
-    let mut buf = String::new();
-    stdout
-        .read_to_string(&mut buf)
-        .context("read captured guest stdout")?;
-    Ok(buf)
 }
 
 pub trait HypervisorBackend: Debug + Sync {

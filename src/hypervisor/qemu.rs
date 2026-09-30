@@ -1,7 +1,6 @@
 use std::fmt;
+use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
-use std::{path::Path, process::Stdio};
 
 use anyhow::{bail, Context, Result};
 
@@ -9,7 +8,7 @@ use crate::hypervisor::NetworkConfig;
 
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args_microvm, virtiofsd::{self, virtiofs_tag},
-    GuestImage, HypervisorBackend, SpawnOpts, SpawnResult, vm_process,
+    spawn_vm, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -371,17 +370,7 @@ fn spawn_linux_elf(
 fn spawn_qemu(args: &[String], capture_guest_output: bool) -> Result<SpawnResult> {
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args(args);
-    if capture_guest_output {
-        cmd.stdout(Stdio::piped());
-    } else {
-        cmd.stdout(Stdio::null());
-    }
-    let vmm_spawn_start = Instant::now();
-    let child = cmd.spawn().context("spawn qemu-system-x86_64")?;
-    Ok(SpawnResult {
-        vm: vm_process(child),
-        vmm_spawn_start,
-    })
+    spawn_vm(cmd, capture_guest_output).context("spawn qemu-system-x86_64")
 }
 
 pub(crate) fn path_display(path: &Path) -> String {

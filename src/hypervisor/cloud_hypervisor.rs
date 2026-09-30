@@ -1,15 +1,14 @@
 use anyhow::{Context, Result};
 use std::fmt;
+use std::path::Path;
 use std::process::Command;
-use std::time::Instant;
-use std::{path::Path, process::Stdio};
 
 use crate::hypervisor::NetworkConfig;
 
 use super::{
     linux_setenv_tokens, minimal_linux_boot_args, tap_mac,
     virtiofsd::{self, virtiofs_tag},
-    vm_process, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
+    hypervisor_stderr, spawn_vm, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 pub struct CloudHypervisorBackend {
@@ -198,19 +197,9 @@ fn spawn_linux_elf(
 }
 
 fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<SpawnResult> {
-    let vmm_spawn_start = Instant::now();
-    let child = Command::new("./cloud-hypervisor-static")
-        .args(args)
-        .stdout(if capture_guest_output {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stderr(Stdio::null()) // cloud-hypervisor warns about already present tap devices -> ignore stderr
-        .spawn()
-        .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))?;
-    Ok(SpawnResult {
-        vm: vm_process(child),
-        vmm_spawn_start,
-    })
+    let mut cmd = Command::new("./cloud-hypervisor-static");
+    cmd.args(args)
+        .stderr(hypervisor_stderr()); // cloud-hypervisor warns about already present tap devices -> ignore stderr
+    spawn_vm(cmd, capture_guest_output)
+        .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))
 }

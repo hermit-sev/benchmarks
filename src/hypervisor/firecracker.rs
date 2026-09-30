@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -9,8 +8,8 @@ use serde::Serialize;
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args, tap_mac, GuestImage, HypervisorBackend,
-    SpawnOpts, SpawnResult, vm_process,
+    hypervisor_stderr, linux_setenv_tokens, minimal_linux_boot_args, output_enabled, spawn_vm,
+    tap_mac, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 #[derive(Debug)]
@@ -142,13 +141,18 @@ impl HypervisorBackend for FirecrackerBackend {
             serde_json::to_string_pretty(&config).context("serialize firecracker vm config")?;
         fs::write(&config_path, json).context("write firecracker vm config")?;
 
-        let (_log_file, log_path) = tempfile::Builder::new()
-            .prefix("firecracker-")
-            .suffix(".log")
-            .tempfile_in(&work_dir)
-            .context("create firecracker log file")?
-            .keep()
-            .map_err(|e| anyhow::anyhow!("keep firecracker log file: {e}"))?;
+        let log_path = if output_enabled() {
+            PathBuf::from("/dev/stderr")
+        } else {
+            tempfile::Builder::new()
+                .prefix("firecracker-")
+                .suffix(".log")
+                .tempfile_in(&work_dir)
+                .context("create firecracker log file")?
+                .keep()
+                .map_err(|e| anyhow::anyhow!("keep firecracker log file: {e}"))?
+                .1
+        };
 
         let hypervisor_bin = opts
             .hypervisor_bin
@@ -165,25 +169,14 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg("--enable-pci")
             .arg("--no-seccomp");
 
-        if opts.capture_guest_output {
-            cmd.stdout(Stdio::piped());
-        } else {
-            cmd.stdout(Stdio::null());
-        }
-        cmd.stderr(Stdio::null()); // A regular shutdown produces an error message in firecracer -> ignore stderr
+        cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
 
-        let vmm_spawn_start = Instant::now();
-        let child = cmd.spawn().with_context(|| {
+        spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
             format!(
                 "spawn {} with config {}",
                 hypervisor_bin.display(),
                 config_path.display()
             )
-        })?;
-
-        Ok(SpawnResult {
-            vm: vm_process(child),
-            vmm_spawn_start,
         })
     }
 }
