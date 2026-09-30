@@ -13,7 +13,7 @@ if [ "$1" = "--delete" ]; then
     echo "Deleting tap devices tap10 to tap21 and bridge0 interface"
     for i in $(seq $RANGE_START $RANGE_END); do
         # ip link set dev tap${i} down
-        ip link delete tap${i}
+        ip link delete tap${i} || true
     done
     ip link set bridge0 down
     ip link delete bridge0 type bridge
