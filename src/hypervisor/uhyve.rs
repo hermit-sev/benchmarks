@@ -44,7 +44,13 @@ impl HypervisorBackend for UhyveBackend {
                 }
 
                 cmd.arg("--");
-                cmd.args(opts.hermit_kernel_args());
+                if let Some(ip_addr) = &opts.ip_addr {
+                    cmd.arg(format!(
+                        "ip={ip_addr}/24:{}",
+                        crate::benchmarks::HERMIT_GATEWAY
+                    ));
+                }
+                cmd.args(&opts.kernel_args);
 
                 spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
                     format!(
