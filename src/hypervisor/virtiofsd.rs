@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{bail, Context, Result};
 use tempfile::TempDir;
 
-use super::AppFolderMount;
+use super::{kill_on_parent_death, AppFolderMount};
 
 const SOCKET_READY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -144,7 +144,9 @@ impl VirtiofsdSession {
             .copied()
             .unwrap_or(VIRTIOFSD_CANDIDATES[1]);
 
-        let mut child = Command::new(binary)
+        let mut cmd = Command::new(binary);
+        kill_on_parent_death(&mut cmd);
+        let mut child = cmd
             .arg(format!("--socket-path={}", socket_path.display()))
             .arg(format!("--shared-dir={}", shared_dir.display()))
             .arg("--announce-submounts")

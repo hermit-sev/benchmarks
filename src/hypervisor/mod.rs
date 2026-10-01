@@ -197,9 +197,29 @@ pub(crate) fn hypervisor_stderr() -> Stdio {
     }
 }
 
+/// SIGKILL the spawned process when the spawning thread exits, so it cannot outlive the
+/// benchmark (e.g. on `timeout` or a panic). Only covers the direct child.
+pub(crate) fn kill_on_parent_death(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+
+    let parent = std::process::id() as libc::pid_t;
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() != parent {
+                libc::_exit(1);
+            }
+            Ok(())
+        });
+    }
+}
+
 /// Spawn a hypervisor process. Its stdout is captured if `capture_guest_output` or
 /// [`output_enabled`] is set (and echoed in the latter case), and discarded otherwise.
 pub(crate) fn spawn_vm(mut cmd: Command, capture_guest_output: bool) -> Result<SpawnResult> {
+    kill_on_parent_death(&mut cmd);
     let forward = capture_guest_output || output_enabled();
     cmd.stdout(if forward { Stdio::piped() } else { Stdio::null() });
 
