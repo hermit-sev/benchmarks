@@ -67,6 +67,9 @@ IMAGES_TARGET := images/target
 
 .DELETE_ON_ERROR:
 
+# Keep running independent benchmarks when one fails or its images fail to build.
+MAKEFLAGS += --keep-going
+
 .PHONY: all bench-all check-deps ensure-tap-devices ensure-rust-musl ensure-rust-std-hermit \
 	$(UHYVE_BIN)
 
