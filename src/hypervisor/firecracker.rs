@@ -70,6 +70,7 @@ impl FirecrackerBackend {
                 }
                 (kernel, initramfs.clone(), Some(drives), boot_args)
             }
+            other => bail!("firecracker: unsupported image type {other:?}")
         };
 
         let sev_config =

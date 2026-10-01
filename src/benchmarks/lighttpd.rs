@@ -151,6 +151,7 @@ fn lighttpd_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
                 "/lighttpd-root/lighttpd.conf".into(),
             ];
         }
+        other => bail!("lighttpd: unsupported image/platform {other:?}")
     }
 
     Ok(opts)

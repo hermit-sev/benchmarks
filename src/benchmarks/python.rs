@@ -89,6 +89,7 @@ fn python_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
             opts.kernel_args.clear();
             opts.app_folder = None;
         }
+        other => bail!("python: unsupported platform {other:?}")
     }
 
     Ok(opts)

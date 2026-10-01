@@ -122,15 +122,6 @@ define KERNEL_BUILD_WITH_RETRY
 	done
 endef
 
-$(GRAMINE_BUILD): $(GRAMINE_SRC)
-	@mkdir -p $(GRAMINE_BUILD)
-	meson setup  $(GRAMINE_BUILD) $(GRAMINE_SRC) --buildtype release \
-		-Dskeleton=enabled -Ddirect=enabled -Dsgx=enabled -Dvm=enabled -Dtdx=enabled \
-		--prefix $(abspath $GRAMINE_BUILD)
-	ninja -C $(GRAMINE_BUILD)
-	ninja -C $(GRAMINE_BUILD) install
-
-
 $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
@@ -344,7 +335,9 @@ $(UHYVE_BIN):
 uhyve: $(UHYVE_BIN)
 
 $(GRAMINE_BIN):
-	docker build gramine-tdx/ --output ./gramine-tdx/
+	mkdir -p ./gramine-tdx
+	docker build gramine-tdx/ --output ./gramine-tdx/ --build-arg output="$(abspath ./gramine-tdx)"
+	sed -i -e 's#/output/lib/x86_64-linux-gnu/gramine/tdx/#./gramine-tdx/td-shim/#' ./gramine-tdx/bin/gramine-tdx
 
 $(FIRECRACKER_BIN):
 	@mkdir -p firecracker
@@ -664,6 +657,18 @@ bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-hermit-uhyve images/hermit-loader-x
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
+bench-$(1)-gramine-tdx: $(GRAMINE_BIN) $(LINUX_$(2)_ELF) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform gramine-tdx \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --gramine-executable $(LINUX_$(1)_ELF) \
+	  --loader ./gramine-tdx \
+	  --out-file $(OUT_DIR)/$(1)__gramine-tdx.json \
+	  $(if $(8),--app-folder-host $(abspath $(8)),) \
+	  $(5)
+
 bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
@@ -814,6 +819,12 @@ bench-$(1)-linux-minimal: \
 	bench-$(1)-firecracker-linux-alma-minimal \
 	bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage \
 	bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot
+
+
+bench-$(1)-tdx: \
+	bench-$(1)-qemu-linux-alma \
+	bench-$(1)-qemu-microvm-linux-minimal \
+	bench-$(1)-gramine-tdx \
 
 endef
 

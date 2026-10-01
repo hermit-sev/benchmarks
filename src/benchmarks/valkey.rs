@@ -123,6 +123,7 @@ fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
                 "no".into(),
             ];
         }
+        other => bail!("unsupported configuration {other:?}")
     }
 
     Ok(opts)

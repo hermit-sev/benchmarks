@@ -184,7 +184,13 @@ impl VirtiofsdSession {
     }
 
     fn append_qemu_pci(&self, args: &mut Vec<String>, tag: &str, memory_mb: u32) {
-        Self::append_shared_memory(args, memory_mb);
+        let mmu = if memory_mb > 0 {
+            Self::append_shared_memory(args, memory_mb);
+            String::new()
+        } else {
+            ",iommu_platform=off".to_string()
+        };
+
         args.push("-chardev".into());
         args.push(format!(
             "socket,id=char0,path={}",
@@ -192,7 +198,7 @@ impl VirtiofsdSession {
         ));
         args.push("-device".into());
         args.push(format!(
-            "vhost-user-fs-pci,queue-size=1024,packed=on,chardev=char0,tag={tag}"
+            "vhost-user-fs-pci,queue-size=1024,packed=on,chardev=char0,tag={tag}{mmu}"
         ));
     }
 

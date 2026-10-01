@@ -39,6 +39,9 @@ pub struct RunArgs {
     #[arg(long)]
     pub hermit_image: Option<PathBuf>,
 
+    #[arg(long)]
+    pub gramine_executable: Option<PathBuf>,
+
     /// Hermit loader binary for `qemu-hermit` (QEMU `-kernel`).
     #[arg(long)]
     pub loader: Option<PathBuf>,
@@ -86,6 +89,7 @@ pub struct BenchArgs {
     pub benchmark: BenchmarkKind,
     pub iterations: usize,
     pub hermit_image: Option<PathBuf>,
+    pub gramine_executable: Option<PathBuf>,
     pub loader: Option<PathBuf>,
     pub disk: Option<PathBuf>,
     pub kernel: Option<PathBuf>,
@@ -115,6 +119,7 @@ impl BenchArgs {
             sev: run.sev,
             kernel_hash: run.kernel_hash.clone(),
             initrd_hash: run.initrd_hash.clone(),
+            gramine_executable: run.gramine_executable.clone(),
             memory_mib,
             concurrency,
         }
@@ -127,6 +132,8 @@ impl BenchArgs {
     pub(crate) fn spawn_opts(&self, default_mem: Option<u32>) -> Result<SpawnOpts> {
         let guest = if let Some(path) = &self.hermit_image {
             GuestImage::HermitImage(path.clone())
+        } else if let Some(path) = &self.gramine_executable {
+            GuestImage::GramineBinary(path.clone())
         } else if let Some(disk) = &self.disk {
             GuestImage::LinuxImage {
                 disk: disk.clone(),

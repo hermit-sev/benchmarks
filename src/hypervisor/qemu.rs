@@ -110,6 +110,7 @@ impl HypervisorBackend for QemuBackend {
                     opts.capture_guest_output,
                 )
             }
+            other => bail!("unsupported image type {other:?}")
         };
 
         proc
@@ -148,6 +149,7 @@ impl QemuMicrovmBackend {
                 GuestImage::LinuxImage { .. } | GuestImage::KernelAndInitrd { .. } => {
                     "microvm,x-option-roms=off,pit=off,pic=off,rtc=on,acpi=off"
                 }
+                other => panic!("qemu: unsupported image type {other:?}")
             }.into()
         );
         base_args.push("-nodefaults".into());
@@ -199,6 +201,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                     opts.capture_guest_output,
                 )
             }
+            other => bail!("qemu: unsupported image type {other:?}")
         };
 
         proc

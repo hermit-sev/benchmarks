@@ -5,10 +5,11 @@ mod qemu;
 mod uhyve;
 mod uhyve_snapshot;
 mod virtiofsd;
+mod gramine;
 
 use std::fmt::Debug;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
@@ -57,6 +58,7 @@ fn kill_pid(pid: u32) -> Result<()> {
 
 pub use qemu::{QemuBackend, QemuMicrovmBackend, QemuProfile};
 pub use uhyve::UhyveBackend;
+use crate::hypervisor::gramine::GramineQemuBackend;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -71,11 +73,13 @@ pub enum Platform {
     Firecracker,
     CloudHypervisor,
     LibkrunAlmaLinux,
+    GramineTdx,
 }
 
 impl Platform {
     pub fn parse(s: &str) -> Result<Self> {
         match s {
+            "gramine-tdx" => Ok(Self::GramineTdx),
             "uhyve-hermit" => Ok(Self::UhyveHermit),
             "uhyve-snapshot-hermit" => Ok(Self::UhyveSnapshotHermit),
             "qemu-hermit" => Ok(Self::QemuHermit),
@@ -96,6 +100,7 @@ impl Platform {
 #[derive(Debug, Clone)]
 pub enum GuestImage {
     HermitImage(PathBuf),
+    GramineBinary(PathBuf),
     LinuxImage {
         disk: PathBuf,
         kernel: Option<PathBuf>,
@@ -451,6 +456,7 @@ pub fn from_platform(platform: Platform, opts: &SpawnOpts) -> Result<Box<dyn Hyp
         Platform::UhyveHermit => Box::new(UhyveBackend::new(opts).unwrap()),
         Platform::UhyveSnapshotHermit => Box::new(uhyve_snapshot::UhyveSnapshotBackend::new(opts)?),
         Platform::QemuHermit => Box::new(QemuBackend::new(QemuProfile::Hermit)?),
+        Platform::GramineTdx => Box::new(GramineQemuBackend::new(opts)?),
         Platform::QemuDiskLinux => Box::new(QemuBackend::new(QemuProfile::DiskLinux)?),
         Platform::QemuMicrovmDiskLinux => {
             Box::new(QemuMicrovmBackend::new(QemuProfile::KernelAndInitrd)?)

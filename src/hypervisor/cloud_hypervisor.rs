@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
@@ -81,6 +81,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
                     opts.capture_guest_output,
                 )
             }
+            other => bail!("cloud-hv: unsupported image type {other:?}")
         }
     }
 }
