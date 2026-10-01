@@ -744,6 +744,7 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
 bench-$(1)-firecracker-linux-alma-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(ALMA_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
@@ -756,6 +757,7 @@ bench-$(1)-firecracker-linux-alma-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-in
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
 bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(ALMA_VMLINUZ) $(ALMA_VMLINUZ).hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
@@ -772,6 +774,7 @@ bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(ALMA_VMLINUZ) $(
 	  --sev \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-bzimage.json \
 	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
 bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUX) $(ALMA_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
@@ -788,6 +791,7 @@ bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)
 	  --sev \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-directboot.json \
 	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
