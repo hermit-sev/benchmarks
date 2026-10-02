@@ -595,7 +595,7 @@ $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC) $(ALMA_MODU
 	    rm -rf $$$$stage)
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img
-	sha256sum $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img | awk '{print $1}' | xxd -r -p > $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash
+	sha256sum $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img | awk '{print $$$$1}' | xxd -r -p > $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_QEMU),\
@@ -782,7 +782,7 @@ bench-$(1)-firecracker-linux-alma-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-in
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(ALMA_VMLINUZ) $(ALMA_VMLINUZ).hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUZ) $(ALMA_VMLINUZ).hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-alma-minimal-severifast-bzimage \
