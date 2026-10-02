@@ -1001,6 +1001,7 @@ dependencies = [
  "criterion",
  "csv",
  "libc",
+ "nix",
  "regex",
  "serde",
  "serde_json",

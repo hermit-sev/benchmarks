@@ -4,6 +4,8 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use nix::sys::socket::{setsockopt, sockopt::ReceiveTimeout};
+use nix::sys::time::{TimeVal, TimeValLike};
 use regex::Regex;
 
 use crate::cli::BenchArgs;
@@ -16,6 +18,8 @@ use super::{HERMIT_GATEWAY, HERMIT_IP, TAP_NAME};
 
 const BENCH_PORT: u16 = 9975;
 const TOTAL_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+const ACCEPT_TIMEOUT_SECS: i64 = 30;
 
 pub struct NetworkThroughputReceive;
 
@@ -189,6 +193,8 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
 fn host_receive(bind_addr: &str) -> Result<()> {
     let listener = TcpListener::bind(bind_addr)
         .with_context(|| format!("bind TCP listener on {bind_addr}"))?;
+    setsockopt(&listener, ReceiveTimeout, &TimeVal::seconds(ACCEPT_TIMEOUT_SECS))
+        .context("set accept timeout")?;
     let (mut stream, _peer) = listener.accept().context("accept guest connection")?;
     stream
         .set_nodelay(true)
