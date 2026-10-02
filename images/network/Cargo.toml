@@ -12,7 +12,7 @@ uhyve = ["hermit/uhyve", "hermit/pci"]
 
 [dependencies]
 helpers = { path = "../helpers", optional = true }
-minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }
+minimal-linux-setup = { path = "../minimal-linux-setup", optional = true, features = ["modules-load"] }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
 hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net"]}

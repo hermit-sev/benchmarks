@@ -4,3 +4,7 @@ edition = "2024"
 
 [dependencies]
 libc = "0.2"
+syscalls = { version = "0.8.1", default-features = false, features = ["std", "x86_64"], optional = true }
+
+[features]
+modules-load = ["dep:syscalls"]

@@ -8,10 +8,9 @@ use std::ptr;
 use std::str::FromStr;
 use std::time::Duration;
 
-use libc::{
-    c_char, c_int, c_ushort, ifreq, in_addr, sockaddr, sockaddr_in, AF_INET, IFF_UP, RTF_GATEWAY,
-    RTF_UP, SIOCGIFFLAGS, SIOCADDRT, SIOCSIFADDR, SIOCSIFFLAGS, SIOCSIFNETMASK, SOCK_DGRAM,
-};
+use libc::{c_char, c_int, c_ushort, ifreq, in_addr, sockaddr, sockaddr_in, AF_INET, IFF_UP, RTF_GATEWAY, RTF_UP, SIOCGIFFLAGS, SIOCADDRT, SIOCSIFADDR, SIOCSIFFLAGS, SIOCSIFNETMASK, SOCK_DGRAM, O_RDONLY};
+#[cfg(feature = "modules-load")]
+use syscalls::{syscall, Sysno, Errno};
 
 static PROC_MOUNTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -23,6 +22,10 @@ const PREFIX_LEN: u8 = 24;
 pub fn prepare() -> io::Result<()> {
     ensure_procfs()?;
     ensure_dev_null()?;
+
+    #[cfg(feature = "modules-load")]
+    load_modules();
+
     let Some(ip) = cmdline_value("ARG1=") else {
         return Ok(());
     };
@@ -31,6 +34,47 @@ pub fn prepare() -> io::Result<()> {
     })?;
     println!("[minimal-linux] bringing up network for {ip}/{PREFIX_LEN}");
     bring_up_network(ip)
+}
+
+#[cfg(feature = "modules-load")]
+fn load_modules() {
+    let Ok(modules) = std::fs::read_dir("/lib/modules") else {
+        // No modules folder, don't load any module
+        return;
+    };
+
+    // Load network modules
+    let mut potential_modules: Vec<String> =
+        modules
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| entry.path().to_str().map(String::from))
+            .collect();
+
+    // Sort by alpahbetical order
+    potential_modules.sort();
+    potential_modules.iter().for_each(|file| {
+        if let Err(errno) = load_module(file.as_str()) {
+            println!("[minimal-linux] ...failed with result: {errno}");
+        }
+    });
+}
+
+
+fn load_module(path: &str) -> Result<(), Errno> {
+    println!("[minimal-linux] load kernel module: {}", path);
+
+    let path = CString::new(path).unwrap();
+    let path = path.as_c_str().as_ptr();
+
+    let empty_string = CString::new("").unwrap();
+    let empty_string = empty_string.as_c_str().as_ptr();
+
+    unsafe {
+        let fd = syscall!(Sysno::open, path, O_RDONLY)?;
+        syscall!(Sysno::finit_module, fd, empty_string, 0)?;
+    }
+
+    Ok(())
 }
 
 /// Program arguments from the kernel cmdline.
