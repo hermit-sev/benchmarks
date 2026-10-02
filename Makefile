@@ -62,6 +62,8 @@ ALMA_BASE_IMAGE := $(IMAGES_BUILD)/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
 ALMA_VMLINUZ := $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz
 ALMA_VMLINUX := $(IMAGES_BUILD)/linux-alma-extracted/vmlinux
 ALMA_INITRAMFS := $(IMAGES_BUILD)/linux-alma-extracted/initramfs.img
+ALMA_MODULES_PATH := $(IMAGES_BUILD)/linux-alma-extracted/modules
+ALMA_MODULES_STAMP := $(IMAGES_BUILD)/linux-alma-extracted/.modules.stamp
 
 IMAGES_TARGET := images/target
 
@@ -362,13 +364,24 @@ $(FIRECRACKER_ALL): $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $
 
 $(ALMA_BASE_IMAGE):
 	@mkdir -p $(IMAGES_BUILD)
-	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2 -O $@
+	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.2-20260817.0.x86_64.qcow2 -O $@
 
-$(ALMA_VMLINUZ) $(ALMA_INITRAMFS) &: $(IMAGES_BUILD)/hello-linux-alma.qcow2
+$(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(ALMA_MODULES_STAMP) &: $(IMAGES_BUILD)/hello-linux-alma.qcow2
 	@mkdir -p $(IMAGES_BUILD)/linux-alma-extracted
 	$(SUDO_PREFIX) virt-get-kernel -a $< -o $(IMAGES_BUILD)/linux-alma-extracted
 	mv $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz-* $(ALMA_VMLINUZ)
 	mv $(IMAGES_BUILD)/linux-alma-extracted/initramfs-*.img $(ALMA_INITRAMFS)
+	@mkdir -p $(ALMA_MODULES_PATH)
+	$(SUDO_PREFIX) virt-copy-out -a $< \
+		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/net/core/failover.ko.xz \
+		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/drivers/net/net_failover.ko.xz \
+		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/drivers/net/virtio_net.ko.xz \
+		$(ALMA_MODULES_PATH)
+	$(SUDO_PREFIX) xz -d $(ALMA_MODULES_PATH)/failover.ko.xz $(ALMA_MODULES_PATH)/net_failover.ko.xz $(ALMA_MODULES_PATH)/virtio_net.ko.xz
+	mv $(ALMA_MODULES_PATH)/failover.ko $(ALMA_MODULES_PATH)/01_failover.ko
+	mv $(ALMA_MODULES_PATH)/net_failover.ko $(ALMA_MODULES_PATH)/02_net_failover.ko
+	mv $(ALMA_MODULES_PATH)/virtio_net.ko $(ALMA_MODULES_PATH)/03_virtio_net.ko
+	touch $(ALMA_MODULES_STAMP)
 
 $(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
@@ -572,11 +585,13 @@ $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma
 	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
 	  mv -f "$$$$tmp" "$$@"
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC) $(ALMA_MODULES_STAMP)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_FC),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_FC) $$$$stage/init && \
-	    (cd $$$$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
+		mkdir -p $$$$stage/lib/modules && \
+		cp $(ALMA_MODULES_PATH)/* $$$$stage/lib/modules && \
+	    (cd $$$$stage && find . | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage)
 
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img
