@@ -165,13 +165,15 @@ LIBHERMIT_SEV_UHYVE := $(HERMIT_BUILD)/libhermit-sev-uhyve.a
 # Kernel default features without dhcpv4, so the guest uses the static `-ip`.
 LIBHERMIT_UHYVE_FEATURES := uhyve,newlib,mman,acpi,fsgsbase,kernel-stack,pci-ids,pci,smp,tcp,virtio-fs,virtio-net,virtio-vsock
 
-$(LIBHERMIT_UHYVE):
+HERMIT_KERNEL_SRCS := $(shell find hermit-rs/kernel/src -name '*.rs')
+
+$(LIBHERMIT_UHYVE): $(HERMIT_KERNEL_SRCS)
 	@mkdir -p $(dir $@)
 	cd hermit-rs/kernel && \
 	    cargo xtask build --arch x86_64 --no-default-features --features $(LIBHERMIT_UHYVE_FEATURES) --release
 	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
-$(LIBHERMIT_SEV_UHYVE):
+$(LIBHERMIT_SEV_UHYVE): $(HERMIT_KERNEL_SRCS)
 	@mkdir -p $(dir $@)
 	cd hermit-rs/kernel && \
 	    cargo xtask build --arch x86_64 --no-default-features --features $(LIBHERMIT_UHYVE_FEATURES),amd-sev --release
