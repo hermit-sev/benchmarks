@@ -171,7 +171,6 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg("--no-seccomp");
 
         cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
-        println!("CMD: {:?}", cmd);
         spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
             format!(
                 "spawn {} with config {}",
