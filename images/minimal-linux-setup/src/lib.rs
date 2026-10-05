@@ -22,6 +22,7 @@ const PREFIX_LEN: u8 = 24;
 pub fn prepare() -> io::Result<()> {
     ensure_procfs()?;
     ensure_dev_null()?;
+    redirect_output_to_kmsg()?;
 
     #[cfg(feature = "modules-load")]
     load_modules();
@@ -180,6 +181,29 @@ fn ensure_dev_null() -> io::Result<()> {
         if err.raw_os_error() != Some(libc::EEXIST) {
             eprintln!("[minimal-linux] mknod /dev/null failed: {err}");
             return Err(err);
+        }
+    }
+    Ok(())
+}
+
+/// Route stdout/stderr through printk, which reaches the serial console without UART interrupts.
+fn redirect_output_to_kmsg() -> io::Result<()> {
+    let path = CString::new("/dev/kmsg").unwrap();
+    let ret = unsafe { libc::mknod(path.as_ptr(), libc::S_IFCHR | 0o600, libc::makedev(1, 11)) };
+    if ret < 0 {
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::EEXIST) {
+            return Err(err);
+        }
+    }
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_WRONLY) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let kmsg = unsafe { OwnedFd::from_raw_fd(fd) };
+    for target in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {
+        if unsafe { libc::dup2(kmsg.as_raw_fd(), target) } < 0 {
+            return Err(io::Error::last_os_error());
         }
     }
     Ok(())

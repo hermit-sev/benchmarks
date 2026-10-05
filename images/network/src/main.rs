@@ -46,7 +46,7 @@ fn send_bench(host_ip_send_cnt: &str) -> Result<(), Error> {
     println!("Throughput (sending): {mbit:.2} Mbit/s");
 
     // Crude hack to ensure all bytes are sent. (Cloude Hypervisor, looking at you!)
-    thread::sleep(Duration::from_millis(200));
+    // thread::sleep(Duration::from_millis(200));
 
     Ok(())
 }
