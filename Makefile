@@ -151,10 +151,10 @@ $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
 
 
-$(IMAGES_BUILD)/linux-kernel/vmlinux.hash: $(IMAGES_BUILD)/linux-kernel/vmlinux
+$(IMAGES_BUILD)/linux-kernel/vmlinux.hash: $(IMAGES_BUILD)/linux-kernel/vmlinux $(FIRECRACKER_KERNEL_HASHER)
 	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinux > $(IMAGES_BUILD)/linux-kernel/vmlinux.hash
 
-$(IMAGES_BUILD)/linux-kernel/vmlinuz.hash: $(IMAGES_BUILD)/linux-kernel/vmlinuz
+$(IMAGES_BUILD)/linux-kernel/vmlinuz.hash: $(IMAGES_BUILD)/linux-kernel/vmlinuz $(FIRECRACKER_KERNEL_HASHER)
 	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinuz > $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash
 
 
@@ -386,10 +386,10 @@ $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(ALMA_MODULES_STAMP) &: $(IMAGES_BUILD)/hello
 $(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
 
-$(ALMA_VMLINUX).hash: $(ALMA_VMLINUX)
+$(ALMA_VMLINUX).hash: $(ALMA_VMLINUX) $(FIRECRACKER_KERNEL_HASHER)
 	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUX) > $(ALMA_VMLINUX).hash
 
-$(ALMA_VMLINUZ).hash: $(ALMA_VMLINUZ)
+$(ALMA_VMLINUZ).hash: $(ALMA_VMLINUZ) $(FIRECRACKER_KERNEL_HASHER)
 	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUZ) > $(ALMA_VMLINUZ).hash
 
 
