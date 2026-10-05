@@ -30,7 +30,7 @@ impl FirecrackerBackend {
                 kernel.clone(),
                 initramfs.clone(),
                 None,
-                format!("{} nosmp swiotlb=512 i8042.noaux i8042.nopnp i8042.dumbkbd i8042.nomux", minimal_linux_boot_args(opts)),
+                format!("{} noapic noapictimer nosmp swiotlb=512 acpi=off i8042.noaux i8042.nopnp i8042.dumbkbd i8042.nomux", minimal_linux_boot_args(opts)),
             ),
             GuestImage::LinuxImage {
                 disk,
@@ -171,7 +171,7 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg("--no-seccomp");
 
         cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
-
+        println!("CMD: {:?}", cmd);
         spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
             format!(
                 "spawn {} with config {}",
