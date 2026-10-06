@@ -57,13 +57,10 @@ KERNEL_BUILD_PVH := $(abspath $(IMAGES_BUILD)/linux-kernel/build-pvh)
 
 GRAMINE_BIN := ./gramine-tdx/bin/gramine-tdx
 
-ALMA_BASE_IMAGE := $(IMAGES_BUILD)/AlmaLinux-10-GenericCloud-latest.x86_64.qcow2
-
-ALMA_VMLINUZ := $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz
-ALMA_VMLINUX := $(IMAGES_BUILD)/linux-alma-extracted/vmlinux
-ALMA_INITRAMFS := $(IMAGES_BUILD)/linux-alma-extracted/initramfs.img
-ALMA_MODULES_PATH := $(IMAGES_BUILD)/linux-alma-extracted/modules
-ALMA_MODULES_STAMP := $(IMAGES_BUILD)/linux-alma-extracted/.modules.stamp
+UBUNTU_BASE_IMAGE := $(IMAGES_BUILD)/noble-server-cloudimg-amd64.img
+UBUNTU_VMLINUZ := $(IMAGES_BUILD)/linux-ubuntu/vmlinuz
+UBUNTU_VMLINUX := $(IMAGES_BUILD)/linux-ubuntu/vmlinux
+UBUNTU_INITRAMFS := $(IMAGES_BUILD)/linux-ubuntu/initramfs.img
 
 IMAGES_TARGET := images/target
 
@@ -235,8 +232,8 @@ images-python-hermit: \
 	$(IMAGES_BUILD)/python-hermit-uhyve-sev
 #	$(IMAGES_BUILD)/python-hermit-snapshot
 images-python-linux: \
-	$(IMAGES_BUILD)/python-linux-alma.qcow2 \
-	$(IMAGES_BUILD)/python-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/python-linux-ubuntu.qcow2 \
+	$(IMAGES_BUILD)/python-linux-ubuntu-firecracker.qcow2 \
 	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
 	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img
 images-python: images-python-hermit images-python-linux
@@ -283,8 +280,8 @@ images-valkey-hermit: \
 	$(IMAGES_BUILD)/valkey-hermit-uhyve \
 	$(IMAGES_BUILD)/valkey-hermit-uhyve-sev
 images-valkey-linux: \
-	$(IMAGES_BUILD)/valkey-linux-alma.qcow2 \
-	$(IMAGES_BUILD)/valkey-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/valkey-linux-ubuntu.qcow2 \
+	$(IMAGES_BUILD)/valkey-linux-ubuntu-firecracker.qcow2 \
 	$(IMAGES_BUILD)/valkey-linux-minimal-initrd.img \
 	$(IMAGES_BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
 images-valkey: images-valkey-hermit images-valkey-linux $(VALKEY_BUILD)/valkey-benchmark
@@ -325,8 +322,8 @@ images-lighttpd-hermit: \
 	$(IMAGES_BUILD)/lighttpd-hermit-uhyve \
 	$(IMAGES_BUILD)/lighttpd-hermit-uhyve-sev
 images-lighttpd-linux: \
-	$(IMAGES_BUILD)/lighttpd-linux-alma.qcow2 \
-	$(IMAGES_BUILD)/lighttpd-linux-alma-firecracker.qcow2 \
+	$(IMAGES_BUILD)/lighttpd-linux-ubuntu.qcow2 \
+	$(IMAGES_BUILD)/lighttpd-linux-ubuntu-firecracker.qcow2 \
 	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd.img \
 	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd-qemu-microvm.img
 images-lighttpd: images-lighttpd-hermit images-lighttpd-linux
@@ -364,35 +361,22 @@ $(SNP_DIRECT_BOOT_FW_BIN):
 $(FIRECRACKER_ALL): $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(FIRECRACKER_KERNEL_HASHER)
 	touch $@
 
-$(ALMA_BASE_IMAGE):
-	@mkdir -p $(IMAGES_BUILD)
-	wget https://repo.almalinux.org/almalinux/10/cloud/x86_64/images/AlmaLinux-10-GenericCloud-10.2-20260817.0.x86_64.qcow2 -O $@
+$(UBUNTU_BASE_IMAGE):
+	wget https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img -O $@
 
-$(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(ALMA_MODULES_STAMP) &: $(IMAGES_BUILD)/hello-linux-alma.qcow2
-	@mkdir -p $(IMAGES_BUILD)/linux-alma-extracted
-	$(SUDO_PREFIX) virt-get-kernel -a $< -o $(IMAGES_BUILD)/linux-alma-extracted
-	mv $(IMAGES_BUILD)/linux-alma-extracted/vmlinuz-* $(ALMA_VMLINUZ)
-	mv $(IMAGES_BUILD)/linux-alma-extracted/initramfs-*.img $(ALMA_INITRAMFS)
-	@mkdir -p $(ALMA_MODULES_PATH)
-	$(SUDO_PREFIX) virt-copy-out -a $< \
-		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/net/core/failover.ko.xz \
-		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/drivers/net/net_failover.ko.xz \
-		/lib/modules/6.12.0-211.47.1.el10_2.x86_64/kernel/drivers/net/virtio_net.ko.xz \
-		$(ALMA_MODULES_PATH)
-	$(SUDO_PREFIX) xz -d $(ALMA_MODULES_PATH)/failover.ko.xz $(ALMA_MODULES_PATH)/net_failover.ko.xz $(ALMA_MODULES_PATH)/virtio_net.ko.xz
-	mv $(ALMA_MODULES_PATH)/failover.ko $(ALMA_MODULES_PATH)/01_failover.ko
-	mv $(ALMA_MODULES_PATH)/net_failover.ko $(ALMA_MODULES_PATH)/02_net_failover.ko
-	mv $(ALMA_MODULES_PATH)/virtio_net.ko $(ALMA_MODULES_PATH)/03_virtio_net.ko
-	touch $(ALMA_MODULES_STAMP)
+$(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) &:
+	@mkdir -p $(IMAGES_BUILD)/linux-ubuntu
+	wget https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-initrd-generic -O $(UBUNTU_INITRAMFS)
+	wget https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-vmlinuz-generic -O $(UBUNTU_VMLINUZ)
 
-$(ALMA_VMLINUX): $(ALMA_VMLINUZ) scripts/extract-vmlinux
+$(UBUNTU_VMLINUX): $(UBUNTU_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
 
-$(ALMA_VMLINUX).hash: $(ALMA_VMLINUX) $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUX) > $(ALMA_VMLINUX).hash
+$(UBUNTU_VMLINUX).hash: $(UBUNTU_VMLINUX) $(FIRECRACKER_KERNEL_HASHER)
+	$(FIRECRACKER_KERNEL_HASHER) $(UBUNTU_VMLINUX) > $(UBUNTU_VMLINUX).hash
 
-$(ALMA_VMLINUZ).hash: $(ALMA_VMLINUZ) $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(ALMA_VMLINUZ) > $(ALMA_VMLINUZ).hash
+$(UBUNTU_VMLINUZ).hash: $(UBUNTU_VMLINUZ) $(FIRECRACKER_KERNEL_HASHER)
+	$(FIRECRACKER_KERNEL_HASHER) $(UBUNTU_VMLINUZ) > $(UBUNTU_VMLINUZ).hash
 
 
 images/hermit-loader-x86_64:
@@ -451,13 +435,13 @@ build-minimal-linux-init-shim-musl-$(1): ensure-rust-musl
 $(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/minimal-linux-init-shim,build-minimal-linux-init-shim-musl-$(1)))
 endef
 
-# Usage: $(call APP_FOLDER_LINUX_ALMA_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,APP_FOLDER_NAME,unit-suffix)
-#   unit-suffix — '' for generic Alma, -firecracker for Firecracker-specific systemd unit
-define APP_FOLDER_LINUX_ALMA_QCOW
-$(IMAGES_BUILD)/$(1)-linux-alma$(5).qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
-	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
+# Usage: $(call APP_FOLDER_LINUX_UBUNTU_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,APP_FOLDER_NAME,unit-suffix)
+#   unit-suffix — '' for generic Ubuntu, -firecracker for Firecracker-specific systemd unit
+define APP_FOLDER_LINUX_UBUNTU_QCOW
+$(IMAGES_BUILD)/$(1)-linux-ubuntu$(5).qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
-	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(5).service $(3) $(4) && \
 	    mv -f "$$$$tmp" "$$@")
 endef
@@ -475,15 +459,15 @@ endef
 # Usage: $(call LINUX_APP_FOLDER_IMAGES,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT)
 #   ID               — workload slug (e.g. python); prefixes linux-* guest images and images/<ID>/
 #   APP_FOLDER_BUILD — make target that produces the application tree (prerequisite / staleness)
-#   APP_FOLDER_DIR   — host directory copied to /$(GUEST_MOUNT) on Alma and packed into minimal initramfs
+#   APP_FOLDER_DIR   — host directory copied to /$(GUEST_MOUNT) on Ubuntu and packed into minimal initramfs
 #   GUEST_MOUNT      — guest directory name (e.g. python-root)
 define LINUX_APP_FOLDER_IMAGES
-$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),$(4),))
-$(eval $(call APP_FOLDER_LINUX_ALMA_QCOW,$(1),$(2),$(3),$(4),-firecracker))
+$(eval $(call APP_FOLDER_LINUX_UBUNTU_QCOW,$(1),$(2),$(3),$(4),))
+$(eval $(call APP_FOLDER_LINUX_UBUNTU_QCOW,$(1),$(2),$(3),$(4),-firecracker))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),fc,))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),qemu,-qemu-microvm))
 
-$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
+$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
@@ -567,32 +551,30 @@ $(HERMIT_$(1)_SEVERIFAST).hash: $(HERMIT_$(1)_SEVERIFAST) $(FIRECRACKER_KERNEL_H
 
 # --- qcow2 images ---
 
-$(IMAGES_BUILD)/$(1)-linux-alma.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
-	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF),\
+$(IMAGES_BUILD)/$(1)-linux-ubuntu.qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
-	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
 	    mv -f "$$$$tmp" "$$@")
 
-$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2: $(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
-	$(call RUN_IF_NEWER,$(ALMA_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF),\
+$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
-	    cp $(ALMA_BASE_IMAGE) "$$$$tmp" && \
+	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
 	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
 	    mv -f "$$$$tmp" "$$@")
 
-$(IMAGES_BUILD)/$(1)-linux-alma-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-alma-firecracker.qcow2
+$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
 	  mv -f "$$$$tmp" "$$@"
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC) $(ALMA_MODULES_STAMP)
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_FC),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_FC) $$$$stage/init && \
-		mkdir -p $$$$stage/lib/modules && \
-		cp $(ALMA_MODULES_PATH)/* $$$$stage/lib/modules && \
 	    (cd $$$$stage && find . | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage)
 
@@ -722,29 +704,29 @@ bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) 
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit-sev.json \
 	  $(5)
 
-bench-$(1)-qemu-linux-alma: $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 $(ALMA_VMLINUZ) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-linux-ubuntu: $(IMAGES_BUILD)/$(2)-linux-ubuntu.qcow2 $(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-disk-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk $(IMAGES_BUILD)/$(2)-linux-alma.qcow2 \
-	  --kernel $(ALMA_VMLINUZ) \
-	  --initramfs $(ALMA_INITRAMFS) \
-	  --out-file $(OUT_DIR)/$(1)__qemu-linux-alma.json \
+	  --disk $(IMAGES_BUILD)/$(2)-linux-ubuntu.qcow2 \
+	  --kernel $(UBUNTU_VMLINUZ) \
+	  --initramfs $(UBUNTU_INITRAMFS) \
+	  --out-file $(OUT_DIR)/$(1)__qemu-linux-ubuntu.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-alma: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux-alma-firecracker.raw $(ALMA_VMLINUX) $(ALMA_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-ubuntu: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux-ubuntu-firecracker.raw $(UBUNTU_VMLINUX) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-alma \
+	  --platform firecracker-linux-ubuntu \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk $(IMAGES_BUILD)/$(2)-linux-alma-firecracker.raw \
-	  --kernel $(ALMA_VMLINUX) \
-	  --initramfs $(ALMA_INITRAMFS) \
+	  --disk $(IMAGES_BUILD)/$(2)-linux-ubuntu-firecracker.raw \
+	  --kernel $(UBUNTU_VMLINUX) \
+	  --initramfs $(UBUNTU_INITRAMFS) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu.json \
 	  $(5)
 
 bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
@@ -771,50 +753,50 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-alma-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(ALMA_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-ubuntu-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(UBUNTU_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-alma-minimal \
+	  --platform firecracker-linux-ubuntu-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(ALMA_VMLINUZ) \
+	  --kernel $(UBUNTU_VMLINUZ) \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal.json \
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUZ) $(ALMA_VMLINUZ).hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(UBUNTU_VMLINUZ) $(UBUNTU_VMLINUZ).hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-alma-minimal-severifast-bzimage \
+	  --platform firecracker-linux-ubuntu-minimal-severifast-bzimage \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(ALMA_VMLINUZ) \
-	  --kernel-hash $(ALMA_VMLINUZ).hash \
+	  --kernel $(UBUNTU_VMLINUZ) \
+	  --kernel-hash $(UBUNTU_VMLINUZ).hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_FW_BIN) \
 	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-bzimage.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal-severifast-bzimage.json \
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(ALMA_VMLINUX) $(ALMA_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(UBUNTU_VMLINUX) $(UBUNTU_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-alma-minimal-severifast-directboot \
+	  --platform firecracker-linux-ubuntu-minimal-severifast-directboot \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(ALMA_VMLINUX) \
-	  --kernel-hash $(ALMA_VMLINUX).hash \
+	  --kernel $(UBUNTU_VMLINUX) \
+	  --kernel-hash $(UBUNTU_VMLINUX).hash \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
 	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-alma-minimal-severifast-directboot.json \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal-severifast-directboot.json \
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
@@ -826,20 +808,20 @@ bench-$(1)-hermit: \
 	bench-$(1)-firecracker-hermit \
 	bench-$(1)-firecracker-hermit-sev
 
-bench-$(1)-linux-alma: \
-	bench-$(1)-qemu-linux-alma \
-	bench-$(1)-firecracker-linux-alma
+bench-$(1)-linux-ubuntu: \
+	bench-$(1)-qemu-linux-ubuntu \
+	bench-$(1)-firecracker-linux-ubuntu
 
 bench-$(1)-linux-minimal: \
 	bench-$(1)-qemu-microvm-linux-minimal \
 	bench-$(1)-firecracker-linux-minimal \
-	bench-$(1)-firecracker-linux-alma-minimal \
-	bench-$(1)-firecracker-linux-alma-minimal-severifast-bzimage \
-	bench-$(1)-firecracker-linux-alma-minimal-severifast-directboot
+	bench-$(1)-firecracker-linux-ubuntu-minimal \
+	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-bzimage \
+	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-directboot
 
 
 bench-$(1)-tdx: \
-	bench-$(1)-qemu-linux-alma \
+	bench-$(1)-qemu-linux-ubuntu \
 	bench-$(1)-qemu-microvm-linux-minimal \
 	bench-$(1)-gramine-tdx \
 
@@ -860,13 +842,13 @@ $(eval $(call BENCHMARK,mem_hello,hello,$(HELLO_ITERATIONS),,--memory-mib $(HELL
 $(eval $(call BENCHMARK,mem_nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),,--memory-mib $(NW_BOOT_MEMORY_SIZES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
-bench-hello: bench-hello-hermit bench-hello-linux-alma bench-hello-linux-minimal
-bench-network-send: bench-network-send-hermit bench-network-send-linux-alma bench-network-send-linux-minimal
-bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-alma bench-network-receive-linux-minimal
+bench-hello: bench-hello-hermit bench-hello-linux-ubuntu bench-hello-linux-minimal
+bench-network-send: bench-network-send-hermit bench-network-send-linux-ubuntu bench-network-send-linux-minimal
+bench-network-receive: bench-network-receive-hermit bench-network-receive-linux-ubuntu bench-network-receive-linux-minimal
 bench-network: bench-network-send bench-network-receive
-bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-alma bench-nw-boot-linux-minimal
-bench-mem_hello: bench-mem_hello-hermit bench-mem_hello-linux-alma bench-mem_hello-linux-minimal
-bench-mem_nw-boot: bench-mem_nw-boot-hermit bench-mem_nw-boot-linux-alma bench-mem_nw-boot-linux-minimal
+bench-nw-boot: bench-nw-boot-hermit bench-nw-boot-linux-ubuntu bench-nw-boot-linux-minimal
+bench-mem_hello: bench-mem_hello-hermit bench-mem_hello-linux-ubuntu bench-mem_hello-linux-minimal
+bench-mem_nw-boot: bench-mem_nw-boot-hermit bench-mem_nw-boot-linux-ubuntu bench-mem_nw-boot-linux-minimal
 
 # Firecracker Hermit has no virtio-fs; python uses the minimal initrd guest only.
 bench-python-hermit: \
@@ -876,25 +858,25 @@ bench-python-hermit: \
 bench-python-linux-minimal: \
 	bench-python-qemu-microvm-linux-minimal \
 	bench-python-firecracker-linux-minimal
-bench-python-linux-alma: \
-	bench-python-qemu-linux-alma \
-	bench-python-firecracker-linux-alma
-bench-python: bench-python-hermit bench-python-linux-alma bench-python-linux-minimal
+bench-python-linux-ubuntu: \
+	bench-python-qemu-linux-ubuntu \
+	bench-python-firecracker-linux-ubuntu
+bench-python: bench-python-hermit bench-python-linux-ubuntu bench-python-linux-minimal
 bench-lighttpd-uhyve-hermit: \
 	bench-lighttpd-100-uhyve-hermit \
 	bench-lighttpd-10k-uhyve-hermit
 # Firecracker Hermit has no virtio-fs and there is no PVH lighttpd image, so the
 # macro's bench-lighttpd-*-hermit aggregates are not used here.
-LIGHTTPD_PLATFORMS := uhyve-hermit qemu-hermit qemu-linux-alma firecracker-linux-alma \
+LIGHTTPD_PLATFORMS := uhyve-hermit qemu-hermit qemu-linux-ubuntu firecracker-linux-ubuntu \
 	qemu-microvm-linux-minimal firecracker-linux-minimal
 bench-lighttpd: $(foreach size,100 10k,$(foreach p,$(LIGHTTPD_PLATFORMS),bench-lighttpd-$(size)-$(p)))
 # No PVH valkey image, so the Hermit variants are uhyve and qemu only.
-VALKEY_PLATFORMS := uhyve-hermit uhyve-sev-hermit qemu-hermit qemu-linux-alma firecracker-linux-alma \
+VALKEY_PLATFORMS := uhyve-hermit uhyve-sev-hermit qemu-hermit qemu-linux-ubuntu firecracker-linux-ubuntu \
 	qemu-microvm-linux-minimal firecracker-linux-minimal
 $(foreach p,$(VALKEY_PLATFORMS),$(eval bench-valkey-$(p): $(VALKEY_BUILD)/valkey-benchmark))
 bench-valkey: $(foreach p,$(filter-out uhyve-sev-hermit,$(VALKEY_PLATFORMS)),bench-valkey-$(p))
-bench-scaling: bench-scaling-hermit bench-scaling-linux-alma bench-scaling-linux-minimal
-bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-alma bench-memory-overhead-linux-minimal
+bench-scaling: bench-scaling-hermit bench-scaling-linux-ubuntu bench-scaling-linux-minimal
+bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-ubuntu bench-memory-overhead-linux-minimal
 
 
 bench-all: bench-hello bench-network bench-nw-boot bench-memory-overhead bench-mem_hello bench-mem_nw-boot
