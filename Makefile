@@ -46,14 +46,7 @@ RUST_STD_HERMIT_VERSION ?= 1.92.0
 RUST_STD_HERMIT_URL := https://github.com/hermit-os/rust-std-hermit/releases/download/$(RUST_STD_HERMIT_VERSION)/rust-std-$(RUST_STD_HERMIT_VERSION)-x86_64-unknown-hermit.tar.gz
 RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
 
-# Kernel is built with 3/4 of the cores to avoid system lockup.
-KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
-KERNEL_BUILD_ATTEMPTS ?= 2
 IMAGES_BUILD := images/build
-
-KERNEL_SRC := images/linux-kernel/linux-7.0.9
-KERNEL_BUILD := $(abspath $(IMAGES_BUILD)/linux-kernel/build)
-KERNEL_BUILD_PVH := $(abspath $(IMAGES_BUILD)/linux-kernel/build-pvh)
 
 GRAMINE_BIN := ./gramine-tdx/bin/gramine-tdx
 
@@ -93,67 +86,6 @@ $(RUST_STD_HERMIT_STAMP):
 	  tar -xzf "$$tmpdir/rust-std-hermit.tar.gz" -C "$$tmpdir" && \
 	  cd "$$tmpdir"/*/ && ./install.sh
 	@touch "$@"
-
-images/linux-kernel/linux-7.0.9:
-	@mkdir -p images/linux-kernel
-	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O images/linux-kernel/linux-7.0.9.tar.xz
-	tar -C images/linux-kernel -xf images/linux-kernel/linux-7.0.9.tar.xz
-
-# kernel_build_with_retry — run `make -j$(KERNEL_JOBS)` for a kernel tree, retrying
-# transient parallel-build failures.
-#
-# Arguments:
-#   $(1)  Out-of-tree build directory (kernel `O=` path)
-define KERNEL_BUILD_WITH_RETRY
-	@attempt=1; \
-	while [ $$attempt -le $(KERNEL_BUILD_ATTEMPTS) ]; do \
-	  echo "=== Linux kernel build attempt $$attempt/$(KERNEL_BUILD_ATTEMPTS) ==="; \
-	  if $(MAKE) -C $(KERNEL_SRC) O=$1 -j$(KERNEL_JOBS); then \
-	    break; \
-	  fi; \
-	  if [ $$attempt -eq $(KERNEL_BUILD_ATTEMPTS) ]; then \
-	    echo "Kernel build failed after $(KERNEL_BUILD_ATTEMPTS) attempts."; \
-	    exit 1; \
-	  fi; \
-	  echo "Retrying..."; \
-	  sleep 1; \
-	  attempt=$$((attempt + 1)); \
-	done
-endef
-
-$(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC)
-	@mkdir -p $(KERNEL_BUILD)
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
-	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config \
-	  -e CONFIG_BLK_DEV_INITRD \
-	  -e CONFIG_X86_MPPARSE \
-	  -e CONFIG_SEV_GUEST \
-	  -e CONFIG_AMD_MEM_ENCRYPT \
-	  --set-val CONFIG_VIRTIO_MMIO y \
-	  --set-val CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES y \
-	  --set-val CONFIG_VIRTIO_NET y
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
-	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD))
-	@mkdir -p $(IMAGES_BUILD)/linux-kernel
-	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage $(IMAGES_BUILD)/linux-kernel/vmlinuz
-	cp $(KERNEL_BUILD)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux
-
-$(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
-	@mkdir -p $(KERNEL_BUILD_PVH)
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
-	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_SEV_GUEST -e CONFIG_AMD_MEM_ENCRYPT
-	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
-	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
-	@mkdir -p $(IMAGES_BUILD)/linux-kernel
-	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
-
-
-$(IMAGES_BUILD)/linux-kernel/vmlinux.hash: $(IMAGES_BUILD)/linux-kernel/vmlinux $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinux > $(IMAGES_BUILD)/linux-kernel/vmlinux.hash
-
-$(IMAGES_BUILD)/linux-kernel/vmlinuz.hash: $(IMAGES_BUILD)/linux-kernel/vmlinuz $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinuz > $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash
-
 
 HERMIT_BUILD := $(IMAGES_BUILD)/hermit-kernel
 LIBHERMIT_UHYVE := $(HERMIT_BUILD)/libhermit-uhyve.a
@@ -729,29 +661,16 @@ bench-$(1)-firecracker-linux-ubuntu: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-lin
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(UBUNTU_VMLINUZ) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
+	  --kernel $(UBUNTU_VMLINUZ) \
 	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
-
-bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-minimal \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
-	  $(5)
-	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
 bench-$(1)-firecracker-linux-ubuntu-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(UBUNTU_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
