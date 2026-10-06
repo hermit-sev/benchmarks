@@ -167,8 +167,11 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg("--log-path")
             .arg(&log_path)
             .arg("--boot-timer")
-            .arg("--enable-pci")
             .arg("--no-seccomp");
+        // Hermit's linux-boot (SEV) build only supports virtio-mmio.
+        if !(opts.sev && matches!(opts.guest, GuestImage::HermitImage(_))) {
+            cmd.arg("--enable-pci");
+        }
 
         cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
         spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
