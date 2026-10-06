@@ -160,9 +160,12 @@ pub struct SpawnOpts {
 impl SpawnOpts {
     /// Hermit kernel arguments: `ip=<addr>/24:<gateway>` when `ip_addr` is set, followed by `kernel_args`.
     pub(crate) fn hermit_kernel_args(&self) -> Vec<String> {
-        let mut args = Vec::with_capacity(self.kernel_args.len() + 1);
+        let mut args = Vec::with_capacity(self.kernel_args.len() + 2);
         if let Some(ip) = &self.ip_addr {
             args.push(format!("ip={ip}/24:{}", crate::benchmarks::HERMIT_GATEWAY));
+        }
+        if let Some(NetworkConfig::Tap { name }) = &self.network {
+            args.push(format!("env=HERMIT_MTU={}", tap_mtu(name)));
         }
         args.extend(self.kernel_args.iter().cloned());
         args
@@ -366,6 +369,15 @@ pub(crate) fn tap_mac(tap_name: &str) -> Result<String> {
         bail!("invalid MAC address for {tap_name}: {mac:?}");
     }
     Ok(mac)
+}
+
+/// Read the MTU of a pre-created TAP device.
+pub(crate) fn tap_mtu(tap_name: &str) -> String {
+    let path = format!("/sys/class/net/{tap_name}/mtu");
+    fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("read MTU from {path}: {e}"))
+        .trim()
+        .to_owned()
 }
 
 pub trait HypervisorBackend: Debug + Sync {
