@@ -38,7 +38,11 @@ impl Benchmark for NwBoot {
         });
 
         let backend = from_platform(platform, &opts)?;
-        let name = Self::criterion_name(&args.platform, None);
+        let name = format!(
+            "{}__m{}M",
+            Self::criterion_name(&args.platform, None),
+            opts.memory_mb
+        );
 
         // Give each iteration a distinct guest IP  to avoid cross-iteration interference
         let mut ip_octet = FIRST_GUEST_IP_OCTET;

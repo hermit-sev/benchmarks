@@ -126,7 +126,6 @@ pub enum BenchmarkKind {
     #[value(name = "network-send")]
     NetworkThroughputSend,
     #[value(name = "nw-boot")]
-    #[value(alias("mem_nw-boot"))]
     NwBoot,
     #[value(name = "lighttpd-100")]
     Lighttpd100,

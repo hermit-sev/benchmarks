@@ -23,6 +23,21 @@ pub struct BenchmarkResult {
     pub run_metadata: RunMetadata,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub concurrency: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_mib: Option<u32>,
+}
+
+/// Writes all `results` as a single JSON array to `path`.
+pub fn export(results: &[BenchmarkResult], path: &Path) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("create output directory {}", parent.display()))?;
+    }
+
+    let json = serde_json::to_string_pretty(results).context("serialize benchmark results")?;
+    fs::write(path, json).with_context(|| format!("write {}", path.display()))?;
+
+    Ok(())
 }
 
 impl BenchmarkResult {
@@ -53,19 +68,8 @@ impl BenchmarkResult {
                 iterations,
             },
             concurrency,
+            memory_mib: None,
         }
-    }
-
-    pub fn export(&self, path: &Path) -> anyhow::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("create output directory {}", parent.display()))?;
-        }
-
-        let json = serde_json::to_string_pretty(self).context("serialize benchmark result")?;
-        fs::write(path, json).with_context(|| format!("write {}", path.display()))?;
-
-        Ok(())
     }
 }
 
