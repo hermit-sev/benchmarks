@@ -57,7 +57,7 @@ impl FirecrackerBackend {
                 // The root partition is image-specific; vda4 matches the AlmaLinux 10
                 // GenericCloud layout (vda1=BIOS boot, vda2=EFI, vda3=/boot, vda4=/).
                 let mut boot_args =
-                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay selinux=0"
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda1 ro systemd.volatile=overlay selinux=0"
                         .to_string();
                 for token in linux_setenv_tokens(opts)? {
                     boot_args.push(' ');
@@ -168,10 +168,7 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg(&log_path)
             .arg("--boot-timer")
             .arg("--no-seccomp");
-        // Hermit's linux-boot (SEV) build only supports virtio-mmio.
-        if !(opts.sev && matches!(opts.guest, GuestImage::HermitImage(_))) {
-            cmd.arg("--enable-pci");
-        }
+
 
         cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
         spawn_vm(cmd, opts.capture_guest_output).with_context(|| {

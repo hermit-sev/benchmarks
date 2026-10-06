@@ -11,7 +11,7 @@ Environment=PYTHONPATH=/python-root/lib/python3.11/site-packages
 StandardOutput=journal+console
 StandardError=journal+console
 ExecStart=/bin/sh -exc 'echo "[benchmark] bench.py"; exec /python-root/bin/python3.11 /python-root/bench.py'
-ExecStopPost=/usr/bin/systemctl --no-block reboot
+ExecStopPost=/usr/sbin/reboot -ff
 
 [Install]
 WantedBy=multi-user.target

@@ -13,7 +13,7 @@ ExecStart=/usr/local/bin/benchmark
 # Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
 # instead of exiting. A guest-initiated reboot is apparently the only clean way
 # of exiting the VM
-ExecStopPost=/usr/bin/systemctl --no-block reboot
+ExecStopPost=/usr/sbin/reboot -ff
 
 [Install]
 WantedBy=multi-user.target
