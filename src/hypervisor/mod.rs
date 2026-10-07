@@ -112,6 +112,17 @@ pub enum GuestImage {
     },
 }
 
+impl GuestImage {
+    /// Smallest guest memory (MiB) the image can boot with.
+    pub fn min_memory_mb(&self) -> u32 {
+        match self {
+            // Distro kernel + initramfs run out of memory during boot below 256 MiB.
+            GuestImage::LinuxImage { .. } => 256,
+            _ => 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum NetworkConfig {
     Tap { name: String },

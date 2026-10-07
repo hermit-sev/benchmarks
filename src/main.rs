@@ -60,6 +60,13 @@ fn main() -> anyhow::Result<()> {
             let mut results = Vec::new();
             for (concurrency, memory) in parameters {
                 let bench_args = BenchArgs::from_run_args(&args, concurrency, memory);
+                if let Some(mem) = memory {
+                    let min = bench_args.spawn_opts(None)?.guest.min_memory_mb();
+                    if mem < min {
+                        println!("skipping {mem} MiB: guest needs at least {min} MiB");
+                        continue;
+                    }
+                }
                 for mut result in benchmarks::run(&bench_args)? {
                     result.memory_mib = memory;
                     results.push(result);
