@@ -501,7 +501,6 @@ $(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-uhyve)
 $(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-snapshot)
 $(eval HERMIT_$(1)_UHYVE_SEV := $(IMAGES_BUILD)/$(1)-hermit-uhyve-sev)
 $(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
-$(eval HERMIT_$(1)_PVH_CH := $(IMAGES_BUILD)/$(1)-hermit-pvh-ch)
 $(eval HERMIT_$(1)_SEVERIFAST := $(IMAGES_BUILD)/$(1)-hermit-severifast)
 $(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
 $(eval LINUX_$(1)_MUSL_FC := $(IMAGES_BUILD)/$(1)-linux-musl-fc)
@@ -511,7 +510,7 @@ $(eval LINUX_$(1)_MUSL_CH := $(IMAGES_BUILD)/$(1)-linux-musl-ch)
 
 # --- rust build recipes ---
 
-.PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-uhyve-sev build-$(1)-hermit-snapshot build-$(1)-hermit-pvh build-$(1)-hermit-pvh-ch \
+.PHONY: build-$(1)-hermit-uhyve build-$(1)-hermit-uhyve-sev build-$(1)-hermit-snapshot build-$(1)-hermit-pvh \
 	build-$(1)-linux build-$(1)-linux-musl-fc build-$(1)-linux-musl-qemu build-$(1)-linux-musl-ch
 
 build-$(1)-hermit-uhyve: ensure-rust-std-hermit
@@ -526,7 +525,7 @@ build-$(1)-hermit-severifast: ensure-rust-std-hermit
 build-$(1)-hermit-snapshot: ensure-rust-std-hermit
 	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
 
-# MMIO virtio (qemu-microvm); do not enable pci-network here.
+# MMIO virtio (qemu-microvm, firecracker); do not enable pci-network here.
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
 	cd images/$(1) && cargo rustc --release --features hermit/pvh --target x86_64-unknown-hermit -- -Crelocation-model=static
 
@@ -543,7 +542,6 @@ $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-herm
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE_SEV),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve-sev)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH_CH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh-ch)
 $(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEVERIFAST),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-severifast)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
 $(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_FC),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-fc)
@@ -683,13 +681,13 @@ bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure
 	  $(if $(8),--app-folder-host $(abspath $(8)-pvh),) \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(if $(filter network nw-boot,$(2)),$(IMAGES_BUILD)/$(2)-hermit-pvh-ch,$(IMAGES_BUILD)/$(2)-hermit-pvh) \
+	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
