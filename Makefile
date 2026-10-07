@@ -127,6 +127,10 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/config \
 	  -e CONFIG_BLK_DEV_INITRD \
 	  -e CONFIG_X86_MPPARSE \
+	  -e CONFIG_SMP \
+	  -e CONFIG_EFI \
+	  -e CONFIG_EFI_STUB \
+	  -e CONFIG_VIRT_DRIVERS \
 	  -e CONFIG_SEV_GUEST \
 	  -e CONFIG_AMD_MEM_ENCRYPT \
 	  --set-val CONFIG_VIRTIO_MMIO y \
@@ -141,7 +145,7 @@ $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(K
 $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC)
 	@mkdir -p $(KERNEL_BUILD_PVH)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
-	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_SEV_GUEST -e CONFIG_AMD_MEM_ENCRYPT
+	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/config -e CONFIG_BLK_DEV_INITRD -e CONFIG_XEN -e CONFIG_XEN_PVH -e CONFIG_EFI -e CONFIG_EFI_STUB -e CONFIG_VIRT_DRIVERS -e CONFIG_SEV_GUEST -e CONFIG_AMD_MEM_ENCRYPT
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
 	@mkdir -p $(IMAGES_BUILD)/linux-kernel
@@ -753,7 +757,41 @@ bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-ubuntu-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(UBUNTU_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-linux-minimal-severifast-bzimage \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinuz.hash \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --loader $(SNP_FW_BIN) \
+	  --sev \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal-severifast-bzimage.json \
+	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
+
+bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+	@echo "=== Running $$@ (timeout $(6)s) ==="
+	-$(7) timeout --foreground $(6) cargo run --release -- run \
+	  --platform firecracker-linux-minimal-severifast-directboot \
+	  --benchmark $(1) \
+	  --iterations $(3) \
+	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux \
+	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux.hash \
+	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
+	  --hypervisor-bin $(FIRECRACKER_BIN) \
+	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
+	  --sev \
+	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal-severifast-directboot.json \
+	  $(5)
+	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
+
+bench-$(1)-firecracker-linux-ubuntu-minimal:$(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(UBUNTU_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-ubuntu-minimal \
@@ -815,6 +853,8 @@ bench-$(1)-linux-ubuntu: \
 bench-$(1)-linux-minimal: \
 	bench-$(1)-qemu-microvm-linux-minimal \
 	bench-$(1)-firecracker-linux-minimal \
+	bench-$(1)-firecracker-linux-minimal-severifast-bzimage \
+	bench-$(1)-firecracker-linux-minimal-severifast-directboot \
 	bench-$(1)-firecracker-linux-ubuntu-minimal \
 	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-bzimage \
 	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-directboot
