@@ -379,12 +379,6 @@ $(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) &:
 $(UBUNTU_VMLINUX): $(UBUNTU_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
 
-$(UBUNTU_VMLINUX).hash: $(UBUNTU_VMLINUX) $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(UBUNTU_VMLINUX) > $(UBUNTU_VMLINUX).hash
-
-$(UBUNTU_VMLINUZ).hash: $(UBUNTU_VMLINUZ) $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(UBUNTU_VMLINUZ) > $(UBUNTU_VMLINUZ).hash
-
 
 images/hermit-loader-x86_64:
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64 -O $@
@@ -461,6 +455,9 @@ define APP_FOLDER_MINIMAL_INITRD
 $(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
 	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
 	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
+
+$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img
+	sha256sum $$< | awk '{print $$$$1}' | xxd -r -p > $$@
 endef
 
 # Usage: $(call LINUX_APP_FOLDER_IMAGES,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT)
@@ -794,53 +791,6 @@ bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-ubuntu-minimal:$(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(UBUNTU_VMLINUZ) $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-ubuntu-minimal \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --kernel $(UBUNTU_VMLINUZ) \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal.json \
-	  $(5)
-	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
-
-bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(UBUNTU_VMLINUZ) $(UBUNTU_VMLINUZ).hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-ubuntu-minimal-severifast-bzimage \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --kernel $(UBUNTU_VMLINUZ) \
-	  --kernel-hash $(UBUNTU_VMLINUZ).hash \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
-	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --loader $(SNP_FW_BIN) \
-	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal-severifast-bzimage.json \
-	  $(5)
-	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
-
-bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(UBUNTU_VMLINUX) $(UBUNTU_VMLINUX).hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
-	@echo "=== Running $$@ (timeout $(6)s) ==="
-	-$(7) timeout --foreground $(6) cargo run --release -- run \
-	  --platform firecracker-linux-ubuntu-minimal-severifast-directboot \
-	  --benchmark $(1) \
-	  --iterations $(3) \
-	  --kernel $(UBUNTU_VMLINUX) \
-	  --kernel-hash $(UBUNTU_VMLINUX).hash \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
-	  --hypervisor-bin $(FIRECRACKER_BIN) \
-	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
-	  --sev \
-	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu-minimal-severifast-directboot.json \
-	  $(5)
-	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
-
 bench-$(1)-hermit: \
 	bench-$(1)-uhyve-hermit \
 	bench-$(1)-uhyve-sev-hermit \
@@ -857,10 +807,7 @@ bench-$(1)-linux-minimal: \
 	bench-$(1)-qemu-microvm-linux-minimal \
 	bench-$(1)-firecracker-linux-minimal \
 	bench-$(1)-firecracker-linux-minimal-severifast-bzimage \
-	bench-$(1)-firecracker-linux-minimal-severifast-directboot \
-	bench-$(1)-firecracker-linux-ubuntu-minimal \
-	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-bzimage \
-	bench-$(1)-firecracker-linux-ubuntu-minimal-severifast-directboot
+	bench-$(1)-firecracker-linux-minimal-severifast-directboot
 
 
 bench-$(1)-tdx: \
