@@ -15,9 +15,9 @@ ExecStartPre=/usr/sbin/ip addr add ${ARG1}/24 dev eth0
 ExecStartPre=/usr/sbin/ip route add default via 10.0.5.2
 ExecStart=/usr/local/bin/benchmark ${ARG2}
 # Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
-# instead of exiting. A guest-initiated reboot (i8042 reset via reboot=k) is the
-# only clean exit signal firecracker honours.
-ExecStopPost=/usr/sbin/reboot -ff
+# instead of exiting. A guest-initiated reboot is the only clean way of
+# exiting the VM.
+ExecStopPost=/usr/bin/systemctl --no-block reboot
 
 [Install]
 WantedBy=multi-user.target

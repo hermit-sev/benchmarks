@@ -11,7 +11,10 @@ Environment=PYTHONPATH=/python-root/lib/python3.11/site-packages
 StandardOutput=journal+console
 StandardError=journal+console
 ExecStart=/bin/sh -exc 'echo "[benchmark] bench.py"; exec /python-root/bin/python3.11 /python-root/bench.py'
-ExecStopPost=/usr/sbin/reboot -ff
+# Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
+# instead of exiting. A guest-initiated reboot is the only clean way of
+# exiting the VM.
+ExecStopPost=/usr/bin/systemctl --no-block reboot
 
 [Install]
 WantedBy=multi-user.target

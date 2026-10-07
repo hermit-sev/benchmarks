@@ -12,7 +12,10 @@ ExecStartPre=/usr/sbin/ip link set eth0 up
 ExecStartPre=/usr/sbin/ip addr add ${ARG1}/24 dev eth0
 ExecStartPre=/usr/sbin/ip route add default via 10.0.5.2
 ExecStart=/valkey-root/bin/valkey-server --protected-mode no
-ExecStopPost=/usr/sbin/reboot -ff
+# Firecracker has no ACPI _S5_ (soft-off) handler, so `poweroff` halts the VM
+# instead of exiting. A guest-initiated reboot is the only clean way of
+# exiting the VM.
+ExecStopPost=/usr/bin/systemctl --no-block reboot
 
 [Install]
 WantedBy=multi-user.target
