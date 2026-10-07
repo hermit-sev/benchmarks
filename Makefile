@@ -29,7 +29,7 @@ OUT_DIR ?= results
 CONTAINER_RUNTIME ?= podman
 
 # Benchmark timeouts in seconds
-BENCH_TIMEOUT_HELLO ?= 300
+BENCH_TIMEOUT_HELLO ?= 1200
 BENCH_TIMEOUT_NETWORK ?= 300
 BENCH_TIMEOUT_NW_BOOT ?= 1200
 BENCH_TIMEOUT_LIGHTTPD ?= 150
@@ -748,7 +748,7 @@ endef
 
 # ----------------------------------------------------------------
 
-$(eval $(call BENCHMARK,hello,hello,$(HELLO_ITERATIONS),,,$(BENCH_TIMEOUT_HELLO)))
+$(eval $(call BENCHMARK,hello,hello,$(HELLO_ITERATIONS),,--memory-mib $(HELLO_MEMORY_SIZES),$(BENCH_TIMEOUT_HELLO)))
 $(eval $(call BENCHMARK,network-send,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TIMEOUT_NETWORK)))
 $(eval $(call BENCHMARK,network-receive,network,$(NETWORK_ITERATIONS),1,,$(BENCH_TIMEOUT_NETWORK)))
 $(eval $(call BENCHMARK,nw-boot,nw-boot,$(NW_BOOT_ITERATIONS),1,--memory-mib $(NW_BOOT_MEMORY_SIZES),$(BENCH_TIMEOUT_NW_BOOT)))
@@ -757,7 +757,6 @@ $(eval $(call BENCHMARK,lighttpd-100,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurr
 $(eval $(call BENCHMARK,lighttpd-10k,lighttpd,$(LIGHTTPD_ITERATIONS),1,--concurrency $(LIGHTTPD_CONCURRENCIES),$(BENCH_TIMEOUT_LIGHTTPD),,$(LIGHTTPD_BUILD)/root-hermit))
 $(eval $(call BENCHMARK,valkey,valkey,$(VALKEY_ITERATIONS),1,--concurrency $(VALKEY_CONCURRENCIES),$(BENCH_TIMEOUT_VALKEY)))
 $(eval $(call BENCHMARK,scaling,hello,$(SCALING_ITERATIONS),,--concurrency $(SCALING_CONCURRENCIES),$(BENCH_TIMEOUT_SCALING)))
-$(eval $(call BENCHMARK,mem_hello,hello,$(HELLO_ITERATIONS),,--memory-mib $(HELLO_MEMORY_SIZES),$(BENCH_TIMEOUT_SCALING)))
 $(eval $(call BENCHMARK,memory-overhead,memory-overhead,$(OVERHEAD_ITERATIONS),,--concurrency $(OVERHEAD_CONCURRENCIES),$(BENCH_TIMEOUT_MEMORY_OVERHEAD),systemd-run --user --scope -p MemoryAccounting=yes --quiet --))
 
 bench-hello: bench-hello-hermit bench-hello-linux-ubuntu bench-hello-linux-minimal
@@ -795,7 +794,7 @@ bench-scaling: bench-scaling-hermit bench-scaling-linux-ubuntu bench-scaling-lin
 bench-memory-overhead: bench-memory-overhead-hermit bench-memory-overhead-linux-ubuntu bench-memory-overhead-linux-minimal
 
 
-bench-all: bench-hello bench-network bench-nw-boot bench-memory-overhead bench-mem_hello
+bench-all: bench-hello bench-network bench-nw-boot bench-memory-overhead
 
 # Requires an AMD SEV-SNP capable host.
 bench-lighttpd-sev: bench-lighttpd-100-sev bench-lighttpd-10k-sev

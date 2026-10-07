@@ -114,7 +114,6 @@ pub(crate) fn criterion_name(
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum BenchmarkKind {
     #[value(name = "hello")]
-    #[value(alias("mem_hello"))]
     HelloWorldRoundtrip,
     #[value(name = "python")]
     PythonRoundtrip,

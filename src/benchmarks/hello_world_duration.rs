@@ -18,10 +18,14 @@ impl Benchmark for HelloWorldRoundtrip {
             anyhow::bail!("hello benchmark only supports --concurrency 1");
         }
         let backend = args.backend()?;
-        let mut opts = args.spawn_opts(Some(128))?;
+        let mut opts = args.spawn_opts(Some(256))?;
         opts.capture_guest_output = true;
 
-        let name = Self::criterion_name(&args.platform, None);
+        let name = format!(
+            "{}__m{}M",
+            Self::criterion_name(&args.platform, None),
+            opts.memory_mb
+        );
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             Ok({
                 let spawned = backend.spawn_guest(&opts)?;
