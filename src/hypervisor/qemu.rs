@@ -76,9 +76,9 @@ impl HypervisorBackend for QemuBackend {
                 let kernel = kernel
                     .as_ref()
                     .context("--kernel is required for QEMU Linux disk boot so we can pass arguments to the kernel")?;
-                // vda4 matches the AlmaLinux 10 GenericCloud layout.
+                // vda1 matches the Ubuntu cloud image layout.
                 let mut cmdline = String::from(
-                    "console=ttyS0 reboot=k panic=1 root=/dev/vda4 ro systemd.volatile=overlay selinux=0",
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda1 ro overlayroot=tmpfs selinux=0 ",
                 );
                 for token in linux_setenv_tokens(opts)? {
                     cmdline.push(' ');
@@ -326,7 +326,7 @@ fn spawn_linux_image(
 
 /// Direct kernel/initrd boot from a Linux disk image. The drive is attached
 /// `readonly=on` so guest writes (e.g. systemd state) don't bump the qcow2's
-/// mtime and trigger spurious rebuilds; pair with `systemd.volatile=overlay`
+/// mtime and trigger spurious rebuilds; pair with `overlayroot=tmpfs`
 /// in the cmdline so the guest still has a writable view.
 fn spawn_linux_image_direct(
     mut args: Vec<String>,

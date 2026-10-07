@@ -78,6 +78,7 @@ args+=(
 	--upload "$service:/etc/systemd/system/benchmark.service"
 	--run-command 'systemctl enable benchmark.service'
 	--run-command 'systemctl disable firewalld.service 2>/dev/null || true'
+	--run-command 'systemctl mask snapd.service snapd.socket snapd.seeded.service'
 )
 
 virt-customize "${args[@]}"

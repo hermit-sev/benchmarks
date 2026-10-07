@@ -54,10 +54,9 @@ impl FirecrackerBackend {
                     is_root_device: false,
                     is_read_only: true,
                 }];
-                // The root partition is image-specific; vda4 matches the AlmaLinux 10
-                // GenericCloud layout (vda1=BIOS boot, vda2=EFI, vda3=/boot, vda4=/).
+                // vda1 matches the Ubuntu cloud image layout.
                 let mut boot_args =
-                    "console=ttyS0 reboot=k panic=1 root=/dev/vda1 ro systemd.volatile=overlay selinux=0"
+                    "console=ttyS0 reboot=k panic=1 root=/dev/vda1 ro overlayroot=tmpfs selinux=0"
                         .to_string();
                 for token in linux_setenv_tokens(opts)? {
                     boot_args.push(' ');
