@@ -8,9 +8,6 @@ default = []
 snapshot = ["uhyve", "hermit/snapshot"]
 uhyve = ["hermit/uhyve"]
 
-[profile.release]
-strip = true
-
 [dependencies]
 helpers = { path = "../helpers", optional = true }
 

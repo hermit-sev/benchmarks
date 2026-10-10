@@ -2,9 +2,6 @@
 name = "nw-boot"
 edition = "2024"
 
-[profile.release]
-strip = true
-
 [features]
 application-shutdown = ["dep:helpers"]
 default = []
