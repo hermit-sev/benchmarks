@@ -8,7 +8,9 @@ use std::ptr;
 use std::str::FromStr;
 use std::time::Duration;
 
-use libc::{c_char, c_int, c_ushort, ifreq, in_addr, sockaddr, sockaddr_in, AF_INET, IFF_UP, RTF_GATEWAY, RTF_UP, SIOCGIFFLAGS, SIOCADDRT, SIOCSIFADDR, SIOCSIFFLAGS, SIOCSIFNETMASK, SOCK_DGRAM, O_RDONLY};
+use libc::{c_char, c_int, c_ushort, ifreq, in_addr, sockaddr, sockaddr_in, AF_INET, IFF_UP, RTF_GATEWAY, RTF_UP, SIOCGIFFLAGS, SIOCADDRT, SIOCSIFADDR, SIOCSIFFLAGS, SIOCSIFNETMASK, SOCK_DGRAM};
+#[cfg(feature = "modules-load")]
+use libc::O_RDONLY;
 #[cfg(feature = "modules-load")]
 use syscalls::{syscall, Sysno, Errno};
 
@@ -60,7 +62,7 @@ fn load_modules() {
     });
 }
 
-
+#[cfg(feature = "modules-load")]
 fn load_module(path: &str) -> Result<(), Errno> {
     println!("[minimal-linux] load kernel module: {}", path);
 
