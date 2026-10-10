@@ -27,7 +27,7 @@ const MACHINE_FILE: &str = "machine.yaml";
 const MACHINE_EXAMPLE_FILE: &str = "machine.example.yaml";
 const BENCH_DIR: &str = "benchmarks";
 const BENCH_FILE: &str = "bench.yaml";
-const IMAGE_PLACEHOLDER: &str = "{image}";
+pub const IMAGE_PLACEHOLDER: &str = "{image}";
 
 #[derive(Debug)]
 pub struct Config {
@@ -111,6 +111,14 @@ impl KernelOutput {
     pub fn as_str(self) -> &'static str {
         match self {
             KernelOutput::Bzimage => "bzimage",
+            KernelOutput::Vmlinux => "vmlinux",
+        }
+    }
+
+    /// Location in the kernel's build directory.
+    pub fn built_path(self) -> &'static str {
+        match self {
+            KernelOutput::Bzimage => "arch/x86/boot/bzImage",
             KernelOutput::Vmlinux => "vmlinux",
         }
     }

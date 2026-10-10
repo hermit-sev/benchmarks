@@ -23,7 +23,7 @@ pub fn artifact_path(crates: &IndexMap<String, Crate>, reference: &str) -> PathB
         "toolchain" => build.join("toolchains").join(format!("{name}.stamp")),
         "crate" => {
             let krate = &crates[name];
-            let mut path = krate.path.join("target");
+            let mut path = crate_target_dir(name);
             if let Some(target) = &krate.target {
                 path.push(target);
             }
@@ -107,6 +107,20 @@ pub fn results_dir() -> PathBuf {
 
 pub fn result_path(run_id: &str) -> PathBuf {
     results_dir().join(format!("{run_id}.json"))
+}
+
+/// Out-of-tree build directory of a Linux kernel.
+pub fn linux_kernel_obj_dir(name: &str) -> PathBuf {
+    Path::new(BUILD_DIR)
+        .join("linux-kernel")
+        .join(name)
+        .join("obj")
+}
+
+/// Cargo target directory of a crate entry. Separate per entry, so entries building
+/// the same crate with different features don't overwrite each other's binary.
+pub fn crate_target_dir(name: &str) -> PathBuf {
+    Path::new(BUILD_DIR).join("crates").join(name)
 }
 
 fn app_dir(app: &str) -> PathBuf {

@@ -5,6 +5,7 @@ mod config;
 mod criterion_runner;
 mod hypervisor;
 mod matrix;
+mod ninja;
 mod result;
 mod runner;
 
@@ -16,7 +17,8 @@ use clap::Parser;
 
 use cli::{BenchArgs, Cli, Command, RunArgs};
 use config::Config;
-use matrix::{Filter, Status};
+use matrix::{Entry, Filter, Status};
+use ninja::Ninja;
 
 const PINNED_CPUS: [usize; 2] = [0, 1];
 const PINNED_NUMA_NODE: usize = 0;
@@ -64,18 +66,20 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        Command::Build { filters } => {
+            let config = Config::load(&std::env::current_dir()?)?;
+            let entries = runnable_entries(&config, &filters)?;
+            build_artifacts(&config, &entries)?;
+        }
         Command::Run { filters } => {
             let config = Config::load(&std::env::current_dir()?)?;
-            let capabilities = matrix::machine_capabilities(&config.machine);
 
             // Build a list of benchmarks to run
-            let filters = Filter::parse_all(&config, &filters)?;
-            let entries: Vec<_> = matrix::select(matrix::build(&config, &capabilities), &filters)
-                .into_iter()
-                .filter(|e| matches!(e.status, Status::Runnable))
-                .collect();
-            if entries.is_empty() {
-                bail!("no runnable runs match; see `hyperbench list --all`");
+            let entries = runnable_entries(&config, &filters)?;
+
+            // Runs whose artifacts failed to build fail on their own, so the others still run.
+            if let Err(error) = build_artifacts(&config, &entries) {
+                eprintln!("warning: {error:#}");
             }
 
             // Actually run the benchmarks
@@ -110,6 +114,30 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+/// The runnable entries matching all `filters`.
+fn runnable_entries<'a>(config: &'a Config, filters: &[String]) -> anyhow::Result<Vec<Entry<'a>>> {
+    let capabilities = matrix::machine_capabilities(&config.machine);
+    let filters = Filter::parse_all(config, filters)?;
+    let entries: Vec<_> = matrix::select(matrix::build(config, &capabilities), &filters)
+        .into_iter()
+        .filter(|e| matches!(e.status, Status::Runnable))
+        .collect();
+    if entries.is_empty() {
+        bail!("no runnable runs match; see `hyperbench list --all`");
+    }
+    Ok(entries)
+}
+
+/// Builds everything the `entries` need.
+fn build_artifacts(config: &Config, entries: &[Entry]) -> anyhow::Result<()> {
+    let invocations = entries
+        .iter()
+        .map(|e| e.invocation(config))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let targets: Vec<_> = invocations.iter().flat_map(|i| i.artifacts()).collect();
+    Ninja::generate(config).build(config, &targets)
 }
 
 /// Runs one benchmark with all its parameter combinations and writes the results.

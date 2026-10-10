@@ -20,7 +20,12 @@ pub struct Cli {
 pub enum Command {
     /// List the benchmark runs matching all filters
     List(ListArgs),
-    /// Execute the runnable benchmark runs matching all filters
+    /// Build everything the runnable benchmark runs matching all filters need
+    Build {
+        /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+        filters: Vec<String>,
+    },
+    /// Build and execute the runnable benchmark runs matching all filters
     Run {
         /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
         filters: Vec<String>,

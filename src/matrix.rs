@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 use clap::ValueEnum;
@@ -26,6 +26,29 @@ pub struct Invocation {
     pub run_prefix: Vec<String>,
     /// Command executed after the run.
     pub post_run: Vec<String>,
+}
+
+impl Invocation {
+    /// Paths the run reads, i.e. everything that has to be built before it.
+    pub fn artifacts(&self) -> Vec<&Path> {
+        let args = &self.args;
+        [
+            &args.hermit_image,
+            &args.gramine_executable,
+            &args.loader,
+            &args.disk,
+            &args.kernel,
+            &args.initramfs,
+            &args.hypervisor_bin,
+            &args.app_folder_host,
+            &args.kernel_hash,
+            &args.initrd_hash,
+        ]
+        .into_iter()
+        .flatten()
+        .map(PathBuf::as_path)
+        .collect()
+    }
 }
 
 pub struct Entry<'a> {

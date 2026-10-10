@@ -8,3 +8,5 @@ firecracker-tools
 .rust-std-hermit-*installed
 hermit-loader
 /machine.yaml
+.ninja_log
+.ninja_lock
