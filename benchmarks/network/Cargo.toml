@@ -1,9 +1,6 @@
 [package]
-name = "nw-boot"
+name = "network"
 edition = "2024"
-
-[profile.release]
-strip = true
 
 [features]
 application-shutdown = ["dep:helpers"]
@@ -15,7 +12,7 @@ uhyve = ["hermit/uhyve", "hermit/pci"]
 
 [dependencies]
 helpers = { path = "../helpers", optional = true }
-minimal-linux-setup = { path = "../minimal-linux-setup", optional = true, features = ["modules-load"] }
+minimal-linux-setup = { path = "../../linux/minimal-linux-setup", optional = true, features = ["modules-load"] }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net", "pci"]}
+hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net"]}

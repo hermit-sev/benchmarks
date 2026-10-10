@@ -2,10 +2,8 @@
 members = [
     "hello",
     "helpers",
+    "memory-overhead",
     "network",
     "nw-boot",
-    "memory-overhead",
-    "minimal-linux-setup",
-    "minimal-linux-init-shim",
 ]
 resolver = "2"

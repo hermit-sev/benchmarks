@@ -49,24 +49,24 @@ RUST_STD_HERMIT_STAMP := .rust-std-hermit-$(RUST_STD_HERMIT_VERSION).installed
 # Kernel is built with 3/4 of the cores to avoid system lockup.
 KERNEL_JOBS ?= $(shell n=$$(nproc 2>/dev/null || echo 4); echo $$((n>1?((n*3)/4):1)))
 KERNEL_BUILD_ATTEMPTS ?= 2
-IMAGES_BUILD := images/build
+BUILD := build
 
-KERNEL_SRC := images/linux-kernel/linux-7.0.9
-KERNEL_BUILD := $(abspath $(IMAGES_BUILD)/linux-kernel/build)
-KERNEL_BUILD_PVH := $(abspath $(IMAGES_BUILD)/linux-kernel/build-pvh)
-KERNEL_BUILD_SEV := $(abspath $(IMAGES_BUILD)/linux-kernel/build-sev)
-KERNEL_CONFIG_MICROVM := images/linux-kernel-config/microvm.config
-KERNEL_CONFIG_PVH := images/linux-kernel-config/pvh.config
-KERNEL_CONFIG_SEV := images/linux-kernel-config/sev.config
+KERNEL_SRC := linux/linux-kernel/linux-7.0.9
+KERNEL_BUILD := $(abspath $(BUILD)/linux-kernel/build)
+KERNEL_BUILD_PVH := $(abspath $(BUILD)/linux-kernel/build-pvh)
+KERNEL_BUILD_SEV := $(abspath $(BUILD)/linux-kernel/build-sev)
+KERNEL_CONFIG_MICROVM := linux/linux-kernel-config/microvm.config
+KERNEL_CONFIG_PVH := linux/linux-kernel-config/pvh.config
+KERNEL_CONFIG_SEV := linux/linux-kernel-config/sev.config
 
 GRAMINE_BIN := ./gramine-tdx/bin/gramine-tdx
 
-UBUNTU_BASE_IMAGE := $(IMAGES_BUILD)/noble-server-cloudimg-amd64.img
-UBUNTU_VMLINUZ := $(IMAGES_BUILD)/linux-ubuntu/vmlinuz
-UBUNTU_VMLINUX := $(IMAGES_BUILD)/linux-ubuntu/vmlinux
-UBUNTU_INITRAMFS := $(IMAGES_BUILD)/linux-ubuntu/initramfs.img
+UBUNTU_BASE_IMAGE := $(BUILD)/noble-server-cloudimg-amd64.img
+UBUNTU_VMLINUZ := $(BUILD)/linux-ubuntu/vmlinuz
+UBUNTU_VMLINUX := $(BUILD)/linux-ubuntu/vmlinux
+UBUNTU_INITRAMFS := $(BUILD)/linux-ubuntu/initramfs.img
 
-IMAGES_TARGET := images/target
+RUST_BENCH_TARGET := benchmarks/target
 
 .DELETE_ON_ERROR:
 
@@ -98,10 +98,10 @@ $(RUST_STD_HERMIT_STAMP):
 	  cd "$$tmpdir"/*/ && ./install.sh
 	@touch "$@"
 
-images/linux-kernel/linux-7.0.9:
-	@mkdir -p images/linux-kernel
-	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O images/linux-kernel/linux-7.0.9.tar.xz
-	tar -C images/linux-kernel -xf images/linux-kernel/linux-7.0.9.tar.xz
+linux/linux-kernel/linux-7.0.9:
+	@mkdir -p linux/linux-kernel
+	wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz" -O linux/linux-kernel/linux-7.0.9.tar.xz
+	tar -C linux/linux-kernel -xf linux/linux-kernel/linux-7.0.9.tar.xz
 
 # kernel_build_with_retry — run `make -j$(KERNEL_JOBS)` for a kernel tree, retrying
 # transient parallel-build failures.
@@ -125,44 +125,44 @@ define KERNEL_BUILD_WITH_RETRY
 	done
 endef
 
-$(IMAGES_BUILD)/linux-kernel/vmlinuz $(IMAGES_BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC) $(KERNEL_CONFIG_MICROVM)
+$(BUILD)/linux-kernel/vmlinuz $(BUILD)/linux-kernel/vmlinux &: $(KERNEL_SRC) $(KERNEL_CONFIG_MICROVM)
 	@mkdir -p $(KERNEL_BUILD)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) kvm_guest.config
 	cd $(KERNEL_BUILD) && $(abspath $(KERNEL_SRC))/scripts/kconfig/merge_config.sh -m .config $(abspath $(KERNEL_CONFIG_MICROVM))
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD))
-	@mkdir -p $(IMAGES_BUILD)/linux-kernel
-	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage $(IMAGES_BUILD)/linux-kernel/vmlinuz
-	cp $(KERNEL_BUILD)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux
+	@mkdir -p $(BUILD)/linux-kernel
+	cp $(KERNEL_BUILD)/arch/x86/boot/bzImage $(BUILD)/linux-kernel/vmlinuz
+	cp $(KERNEL_BUILD)/vmlinux $(BUILD)/linux-kernel/vmlinux
 
-$(IMAGES_BUILD)/linux-kernel/vmlinuz-sev $(IMAGES_BUILD)/linux-kernel/vmlinux-sev &: $(KERNEL_SRC) $(KERNEL_CONFIG_MICROVM) $(KERNEL_CONFIG_SEV)
+$(BUILD)/linux-kernel/vmlinuz-sev $(BUILD)/linux-kernel/vmlinux-sev &: $(KERNEL_SRC) $(KERNEL_CONFIG_MICROVM) $(KERNEL_CONFIG_SEV)
 	@mkdir -p $(KERNEL_BUILD_SEV)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_SEV) kvm_guest.config
 	cd $(KERNEL_BUILD_SEV) && $(abspath $(KERNEL_SRC))/scripts/kconfig/merge_config.sh -m .config $(abspath $(KERNEL_CONFIG_MICROVM)) $(abspath $(KERNEL_CONFIG_SEV))
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_SEV) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_SEV))
-	@mkdir -p $(IMAGES_BUILD)/linux-kernel
-	cp $(KERNEL_BUILD_SEV)/arch/x86/boot/bzImage $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev
-	cp $(KERNEL_BUILD_SEV)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-sev
+	@mkdir -p $(BUILD)/linux-kernel
+	cp $(KERNEL_BUILD_SEV)/arch/x86/boot/bzImage $(BUILD)/linux-kernel/vmlinuz-sev
+	cp $(KERNEL_BUILD_SEV)/vmlinux $(BUILD)/linux-kernel/vmlinux-sev
 
-$(IMAGES_BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC) $(KERNEL_CONFIG_PVH)
+$(BUILD)/linux-kernel/vmlinux-pvh: $(KERNEL_SRC) $(KERNEL_CONFIG_PVH)
 	@mkdir -p $(KERNEL_BUILD_PVH)
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) kvm_guest.config
 	cd $(KERNEL_BUILD_PVH) && $(abspath $(KERNEL_SRC))/scripts/kconfig/merge_config.sh -m .config $(abspath $(KERNEL_CONFIG_PVH))
 	$(MAKE) -C $(KERNEL_SRC) O=$(KERNEL_BUILD_PVH) olddefconfig
 	$(call KERNEL_BUILD_WITH_RETRY,$(KERNEL_BUILD_PVH))
-	@mkdir -p $(IMAGES_BUILD)/linux-kernel
-	cp $(KERNEL_BUILD_PVH)/vmlinux $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh
+	@mkdir -p $(BUILD)/linux-kernel
+	cp $(KERNEL_BUILD_PVH)/vmlinux $(BUILD)/linux-kernel/vmlinux-pvh
 
 
-$(IMAGES_BUILD)/linux-kernel/vmlinux-sev.hash: $(IMAGES_BUILD)/linux-kernel/vmlinux-sev $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinux-sev > $(IMAGES_BUILD)/linux-kernel/vmlinux-sev.hash
+$(BUILD)/linux-kernel/vmlinux-sev.hash: $(BUILD)/linux-kernel/vmlinux-sev $(FIRECRACKER_KERNEL_HASHER)
+	$(FIRECRACKER_KERNEL_HASHER) $(BUILD)/linux-kernel/vmlinux-sev > $(BUILD)/linux-kernel/vmlinux-sev.hash
 
-$(IMAGES_BUILD)/linux-kernel/vmlinuz-sev.hash: $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev $(FIRECRACKER_KERNEL_HASHER)
-	$(FIRECRACKER_KERNEL_HASHER) $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev > $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev.hash
+$(BUILD)/linux-kernel/vmlinuz-sev.hash: $(BUILD)/linux-kernel/vmlinuz-sev $(FIRECRACKER_KERNEL_HASHER)
+	$(FIRECRACKER_KERNEL_HASHER) $(BUILD)/linux-kernel/vmlinuz-sev > $(BUILD)/linux-kernel/vmlinuz-sev.hash
 
 
-HERMIT_BUILD := $(IMAGES_BUILD)/hermit-kernel
+HERMIT_BUILD := $(BUILD)/hermit-kernel
 LIBHERMIT_UHYVE := $(HERMIT_BUILD)/libhermit-uhyve.a
 LIBHERMIT_SEV_UHYVE := $(HERMIT_BUILD)/libhermit-sev-uhyve.a
 
@@ -184,22 +184,22 @@ $(LIBHERMIT_SEV_UHYVE): $(HERMIT_KERNEL_SRCS)
 	cp hermit-rs/kernel/target/x86_64/release/libhermit.a $@
 
 
-numpy/x86_64-hermit-loader-x86_64: images/hermit-loader-x86_64
+benchmarks/numpy/x86_64-hermit-loader-x86_64: hermit-loader/hermit-loader-x86_64
 	ln -s $(abspath $<) $@
 
-PYTHON_BUILD := $(IMAGES_BUILD)/python
+PYTHON_BUILD := $(BUILD)/python
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|sev-uhyve)  $(3)=build.sh extra flags
 define PYTHON_HERMIT_ROOT
-$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a numpy/x86_64-hermit-loader-x86_64
+$(PYTHON_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a benchmarks/numpy/x86_64-hermit-loader-x86_64
 	@mkdir -p $(PYTHON_BUILD)/root-$(1)
-	cp $(HERMIT_BUILD)/libhermit-$(2).a numpy/libhermit-$(2).a
-	cd numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
-	  --outdir ../$(PYTHON_BUILD)/root-$(1)
+	cp $(HERMIT_BUILD)/libhermit-$(2).a benchmarks/numpy/libhermit-$(2).a
+	cd benchmarks/numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a $(3) \
+	  --outdir $(CURDIR)/$(PYTHON_BUILD)/root-$(1)
 	@touch $$@
 
-$(PYTHON_BUILD)/root-$(1)/.stamp: numpy/bench.py $(PYTHON_BUILD)/root-$(1)/.tree.stamp
-	cp numpy/bench.py $(PYTHON_BUILD)/root-$(1)/
+$(PYTHON_BUILD)/root-$(1)/.stamp: benchmarks/numpy/bench.py $(PYTHON_BUILD)/root-$(1)/.tree.stamp
+	cp benchmarks/numpy/bench.py $(PYTHON_BUILD)/root-$(1)/
 	@touch $$@
 endef
 
@@ -208,26 +208,26 @@ $(eval $(call PYTHON_HERMIT_ROOT,hermit-snapshot,uhyve,--snapshot))
 $(eval $(call PYTHON_HERMIT_ROOT,hermit-sev,sev-uhyve,))
 
 # Symlinks so BENCHMARK(python,…) Hermit targets use the numpy-built ELF/tree.
-$(IMAGES_BUILD)/python-hermit-uhyve: $(PYTHON_BUILD)/root-hermit/.stamp
+$(BUILD)/python-hermit-uhyve: $(PYTHON_BUILD)/root-hermit/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-hermit-uhyve-sev: $(PYTHON_BUILD)/root-hermit-sev/.stamp
+$(BUILD)/python-hermit-uhyve-sev: $(PYTHON_BUILD)/root-hermit-sev/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-sev)/bin/python3.11 $@
 
-$(IMAGES_BUILD)/python-hermit-snapshot: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
+$(BUILD)/python-hermit-snapshot: $(PYTHON_BUILD)/root-hermit-snapshot/.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(PYTHON_BUILD)/root-hermit-snapshot)/bin/python3.11 $@
 
-$(PYTHON_BUILD)/root-linux/.tree.stamp: numpy/build.sh numpy/numpy-linux.dockerfile
+$(PYTHON_BUILD)/root-linux/.tree.stamp: benchmarks/numpy/build.sh benchmarks/numpy/numpy-linux.dockerfile
 	@mkdir -p $(PYTHON_BUILD)/root-linux
-	cd numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(PYTHON_BUILD)/root-linux
+	cd benchmarks/numpy && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir $(CURDIR)/$(PYTHON_BUILD)/root-linux
 	@sync $(PYTHON_BUILD)/root-linux 2>/dev/null || sync
 	@touch $@
 
-$(PYTHON_BUILD)/root-linux/.stamp: numpy/bench.py $(PYTHON_BUILD)/root-linux/.tree.stamp
-	cp numpy/bench.py $(PYTHON_BUILD)/root-linux/
+$(PYTHON_BUILD)/root-linux/.stamp: benchmarks/numpy/bench.py $(PYTHON_BUILD)/root-linux/.tree.stamp
+	cp benchmarks/numpy/bench.py $(PYTHON_BUILD)/root-linux/
 	@touch $@
 
 $(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
@@ -235,26 +235,26 @@ $(PYTHON_BUILD)/root-linux: $(PYTHON_BUILD)/root-linux/.stamp
 
 .PHONY: images-python images-python-hermit images-python-linux
 images-python-hermit: \
-	$(IMAGES_BUILD)/python-hermit-uhyve \
-	$(IMAGES_BUILD)/python-hermit-uhyve-sev
-#	$(IMAGES_BUILD)/python-hermit-snapshot
+	$(BUILD)/python-hermit-uhyve \
+	$(BUILD)/python-hermit-uhyve-sev
+#	$(BUILD)/python-hermit-snapshot
 images-python-linux: \
-	$(IMAGES_BUILD)/python-linux-ubuntu.qcow2 \
-	$(IMAGES_BUILD)/python-linux-ubuntu-firecracker.qcow2 \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd.img \
-	$(IMAGES_BUILD)/python-linux-minimal-initrd-qemu-microvm.img
+	$(BUILD)/python-linux-ubuntu.qcow2 \
+	$(BUILD)/python-linux-ubuntu-firecracker.qcow2 \
+	$(BUILD)/python-linux-minimal-initrd.img \
+	$(BUILD)/python-linux-minimal-initrd-qemu-microvm.img
 images-python: images-python-hermit images-python-linux
 
 # --- valkey ---
 
-VALKEY_BUILD := $(IMAGES_BUILD)/valkey
+VALKEY_BUILD := $(BUILD)/valkey
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|sev-uhyve)
 define VALKEY_HERMIT_ROOT
-$(VALKEY_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a valkey/build.sh valkey/valkey-hermit.dockerfile
-	cp $(HERMIT_BUILD)/libhermit-$(2).a valkey/libhermit-$(2).a
-	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
-	  --outdir ../$(VALKEY_BUILD)/root-$(1)
+$(VALKEY_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a benchmarks/valkey/build.sh benchmarks/valkey/valkey-hermit.dockerfile
+	cp $(HERMIT_BUILD)/libhermit-$(2).a benchmarks/valkey/libhermit-$(2).a
+	cd benchmarks/valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
+	  --outdir $(CURDIR)/$(VALKEY_BUILD)/root-$(1)
 	@touch $$@
 endef
 
@@ -262,49 +262,52 @@ $(eval $(call VALKEY_HERMIT_ROOT,hermit,uhyve))
 $(eval $(call VALKEY_HERMIT_ROOT,hermit-sev,sev-uhyve))
 
 # Symlinks so BENCHMARK(valkey,…) Hermit targets use the built ELF.
-$(IMAGES_BUILD)/valkey-hermit-uhyve: $(VALKEY_BUILD)/root-hermit/.tree.stamp
+$(BUILD)/valkey-hermit-uhyve: $(VALKEY_BUILD)/root-hermit/.tree.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(VALKEY_BUILD)/root-hermit)/bin/valkey-server $@
 
-$(IMAGES_BUILD)/valkey-hermit-uhyve-sev: $(VALKEY_BUILD)/root-hermit-sev/.tree.stamp
+$(BUILD)/valkey-hermit-uhyve-sev: $(VALKEY_BUILD)/root-hermit-sev/.tree.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(VALKEY_BUILD)/root-hermit-sev)/bin/valkey-server $@
 
-$(VALKEY_BUILD)/root-linux/.tree.stamp: valkey/build.sh valkey/valkey-linux.dockerfile
-	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(VALKEY_BUILD)/root-linux
+$(VALKEY_BUILD)/root-linux/.tree.stamp: benchmarks/valkey/build.sh benchmarks/valkey/valkey-linux.dockerfile
+	@mkdir -p $(dir $@)
+	cd benchmarks/valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir $(CURDIR)/$(VALKEY_BUILD)/root-linux
 	@touch $@
 
 # Host-side load generator.
-$(VALKEY_BUILD)/root-benchmark/.tree.stamp: valkey/build.sh valkey/valkey-benchmark.dockerfile
-	cd valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --benchmark --outdir ../$(VALKEY_BUILD)/root-benchmark
+$(VALKEY_BUILD)/root-benchmark/.tree.stamp: benchmarks/valkey/build.sh benchmarks/valkey/valkey-benchmark.dockerfile
+	@mkdir -p $(dir $@)
+	cd benchmarks/valkey && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --benchmark --outdir $(CURDIR)/$(VALKEY_BUILD)/root-benchmark
 	@touch $@
 
 $(VALKEY_BUILD)/valkey-benchmark: $(VALKEY_BUILD)/root-benchmark/.tree.stamp
+	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(VALKEY_BUILD)/root-benchmark)/bin/valkey-benchmark $@
 
 .PHONY: images-valkey images-valkey-hermit images-valkey-linux
 images-valkey-hermit: \
-	$(IMAGES_BUILD)/valkey-hermit-uhyve \
-	$(IMAGES_BUILD)/valkey-hermit-uhyve-sev
+	$(BUILD)/valkey-hermit-uhyve \
+	$(BUILD)/valkey-hermit-uhyve-sev
 images-valkey-linux: \
-	$(IMAGES_BUILD)/valkey-linux-ubuntu.qcow2 \
-	$(IMAGES_BUILD)/valkey-linux-ubuntu-firecracker.qcow2 \
-	$(IMAGES_BUILD)/valkey-linux-minimal-initrd.img \
-	$(IMAGES_BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
+	$(BUILD)/valkey-linux-ubuntu.qcow2 \
+	$(BUILD)/valkey-linux-ubuntu-firecracker.qcow2 \
+	$(BUILD)/valkey-linux-minimal-initrd.img \
+	$(BUILD)/valkey-linux-minimal-initrd-qemu-microvm.img
 images-valkey: images-valkey-hermit images-valkey-linux $(VALKEY_BUILD)/valkey-benchmark
 
 # --- lighttpd ---
 
-LIGHTTPD_BUILD := $(IMAGES_BUILD)/lighttpd
-LIGHTTPD_SRC := lighttpd/build.sh lighttpd/lighttpd.conf lighttpd/options.cmake \
-	lighttpd/test100.html lighttpd/test10k.html
+LIGHTTPD_BUILD := $(BUILD)/lighttpd
+LIGHTTPD_SRC := benchmarks/lighttpd/build.sh benchmarks/lighttpd/lighttpd.conf benchmarks/lighttpd/options.cmake \
+	benchmarks/lighttpd/test100.html benchmarks/lighttpd/test10k.html
 
 # $(1)=root suffix  $(2)=libhermit slug (uhyve|sev-uhyve)
 define LIGHTTPD_HERMIT_ROOT
-$(LIGHTTPD_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a $(LIGHTTPD_SRC) lighttpd/hermit.cmake lighttpd/lighttpd-hermit.dockerfile
-	cp $(HERMIT_BUILD)/libhermit-$(2).a lighttpd/libhermit-$(2).a
-	cd lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
-	  --outdir ../$(LIGHTTPD_BUILD)/root-$(1)
+$(LIGHTTPD_BUILD)/root-$(1)/.tree.stamp: $(HERMIT_BUILD)/libhermit-$(2).a $(LIGHTTPD_SRC) benchmarks/lighttpd/hermit.cmake benchmarks/lighttpd/lighttpd-hermit.dockerfile
+	cp $(HERMIT_BUILD)/libhermit-$(2).a benchmarks/lighttpd/libhermit-$(2).a
+	cd benchmarks/lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --hermit --libhermit libhermit-$(2).a \
+	  --outdir $(CURDIR)/$(LIGHTTPD_BUILD)/root-$(1)
 	@touch $$@
 endef
 
@@ -312,27 +315,27 @@ $(eval $(call LIGHTTPD_HERMIT_ROOT,hermit,uhyve))
 $(eval $(call LIGHTTPD_HERMIT_ROOT,hermit-sev,sev-uhyve))
 
 # Symlinks so BENCHMARK(lighttpd,…) Hermit targets use the built ELF/tree.
-$(IMAGES_BUILD)/lighttpd-hermit-uhyve: $(LIGHTTPD_BUILD)/root-hermit/.tree.stamp
+$(BUILD)/lighttpd-hermit-uhyve: $(LIGHTTPD_BUILD)/root-hermit/.tree.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit)/bin/lighttpd $@
 
-$(IMAGES_BUILD)/lighttpd-hermit-uhyve-sev: $(LIGHTTPD_BUILD)/root-hermit-sev/.tree.stamp
+$(BUILD)/lighttpd-hermit-uhyve-sev: $(LIGHTTPD_BUILD)/root-hermit-sev/.tree.stamp
 	@mkdir -p $(dir $@)
 	ln -sfn $(abspath $(LIGHTTPD_BUILD)/root-hermit-sev)/bin/lighttpd $@
 
-$(LIGHTTPD_BUILD)/root-linux/.tree.stamp: $(LIGHTTPD_SRC) lighttpd/linux.cmake lighttpd/lighttpd-linux.dockerfile
-	cd lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir ../$(LIGHTTPD_BUILD)/root-linux
+$(LIGHTTPD_BUILD)/root-linux/.tree.stamp: $(LIGHTTPD_SRC) benchmarks/lighttpd/linux.cmake benchmarks/lighttpd/lighttpd-linux.dockerfile
+	cd benchmarks/lighttpd && CONTAINER_RUNTIME="$(SUDO_PREFIX) $(CONTAINER_RUNTIME)" ./build.sh --linux --outdir $(CURDIR)/$(LIGHTTPD_BUILD)/root-linux
 	@touch $@
 
 .PHONY: images-lighttpd images-lighttpd-hermit images-lighttpd-linux
 images-lighttpd-hermit: \
-	$(IMAGES_BUILD)/lighttpd-hermit-uhyve \
-	$(IMAGES_BUILD)/lighttpd-hermit-uhyve-sev
+	$(BUILD)/lighttpd-hermit-uhyve \
+	$(BUILD)/lighttpd-hermit-uhyve-sev
 images-lighttpd-linux: \
-	$(IMAGES_BUILD)/lighttpd-linux-ubuntu.qcow2 \
-	$(IMAGES_BUILD)/lighttpd-linux-ubuntu-firecracker.qcow2 \
-	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd.img \
-	$(IMAGES_BUILD)/lighttpd-linux-minimal-initrd-qemu-microvm.img
+	$(BUILD)/lighttpd-linux-ubuntu.qcow2 \
+	$(BUILD)/lighttpd-linux-ubuntu-firecracker.qcow2 \
+	$(BUILD)/lighttpd-linux-minimal-initrd.img \
+	$(BUILD)/lighttpd-linux-minimal-initrd-qemu-microvm.img
 images-lighttpd: images-lighttpd-hermit images-lighttpd-linux
 
 # --- hypervisors ---
@@ -372,7 +375,7 @@ $(UBUNTU_BASE_IMAGE):
 	wget https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img -O $@
 
 $(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) &:
-	@mkdir -p $(IMAGES_BUILD)/linux-ubuntu
+	@mkdir -p $(BUILD)/linux-ubuntu
 	wget https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-initrd-generic -O $(UBUNTU_INITRAMFS)
 	wget https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-vmlinuz-generic -O $(UBUNTU_VMLINUZ)
 
@@ -380,18 +383,20 @@ $(UBUNTU_VMLINUX): $(UBUNTU_VMLINUZ) scripts/extract-vmlinux
 	scripts/extract-vmlinux $< > $@
 
 
-images/hermit-loader-x86_64:
+hermit-loader/hermit-loader-x86_64:
+	@mkdir -p $(dir $@)
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64 -O $@
 
-images/hermit-loader-x86_64-fc:
+hermit-loader/hermit-loader-x86_64-fc:
+	@mkdir -p $(dir $@)
 	wget https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64-fc -O $@
 
 
 # -------------------------- images --------------------------
 
 # Usage: $(call COPY_IF_CHANGED,DEST,SRC,BUILD_DEP)
-#   DEST      — staged output path under (e.g. images/build/hello-uhyve-hermit)
-#   SRC       — source binary to copy from (e.g. images/target/.../release/hello)
+#   DEST      — staged output path under (e.g. build/hello-uhyve-hermit)
+#   SRC       — source binary to copy from (e.g. benchmarks/target/.../release/hello)
 #   BUILD_DEP — prerequisite target that produces SRC (e.g. build-hello-hermit-uhyve)
 #
 # Writes a <DEST>.sha256 sidecar and only overwrites DEST when the source checksum
@@ -428,22 +433,22 @@ endef
 #   slug            — hypervisor variant (fc|qemu|ch)
 #   helpers-feature — helpers crate feature (firecracker|qemu-microvm)
 #
-# Builds and stages the static musl PID-1 shim (images/minimal-linux-init-shim) per hypervisor.
+# Builds and stages the static musl PID-1 shim (linux/minimal-linux-init-shim) per hypervisor.
 define APP_FOLDER_INIT_MUSL
 .PHONY: build-minimal-linux-init-shim-musl-$(1)
 build-minimal-linux-init-shim-musl-$(1): ensure-rust-musl
-	cd images/minimal-linux-init-shim && cargo build --release --features application-shutdown,minimal_linux,$(2) --target x86_64-unknown-linux-musl
-$(eval $(call COPY_IF_CHANGED,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(1),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/minimal-linux-init-shim,build-minimal-linux-init-shim-musl-$(1)))
+	cd linux/minimal-linux-init-shim && cargo build --release --features application-shutdown,minimal_linux,$(2) --target x86_64-unknown-linux-musl
+$(eval $(call COPY_IF_CHANGED,$(BUILD)/minimal-linux-init-shim-musl-$(1),linux/minimal-linux-init-shim/target/x86_64-unknown-linux-musl/release/minimal-linux-init-shim,build-minimal-linux-init-shim-musl-$(1)))
 endef
 
 # Usage: $(call APP_FOLDER_LINUX_UBUNTU_QCOW,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,APP_FOLDER_NAME,unit-suffix)
 #   unit-suffix — '' for generic Ubuntu, -firecracker for Firecracker-specific systemd unit
 define APP_FOLDER_LINUX_UBUNTU_QCOW
-$(IMAGES_BUILD)/$(1)-linux-ubuntu$(5).qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
-	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
+$(BUILD)/$(1)-linux-ubuntu$(5).qcow2: $(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark$(5).service $(2) $(3)/.tree.stamp scripts/virt-customize.sh,\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" images/$(1)/benchmark$(5).service $(3) $(4) && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" benchmarks/$(1)/benchmark$(5).service $(3) $(4) && \
 	    mv -f "$$$$tmp" "$$@")
 endef
 
@@ -452,16 +457,16 @@ endef
 #   shim-slug     — fc|qemu|ch (matches minimal-linux-init-shim-musl-$(shim-slug))
 #   initrd-suffix — '' for Firecracker, -qemu-microvm
 define APP_FOLDER_MINIMAL_INITRD
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img: $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
-	$(call RUN_IF_NEWER,$(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
-	  bash scripts/build-app-folder-minimal-initrd.sh $(IMAGES_BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
+$(BUILD)/$(1)-linux-minimal-initrd$(6).img: $(BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh
+	$(call RUN_IF_NEWER,$(BUILD)/minimal-linux-init-shim-musl-$(5) $(2) $(3)/.tree.stamp scripts/build-app-folder-minimal-initrd.sh scripts/stage-app-folder-initrd.sh,\
+	  bash scripts/build-app-folder-minimal-initrd.sh $(BUILD)/minimal-linux-init-shim-musl-$(5) $(3) $$@ $(4))
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd$(6).img
+$(BUILD)/$(1)-linux-minimal-initrd$(6).img.hash: $(BUILD)/$(1)-linux-minimal-initrd$(6).img
 	sha256sum $$< | awk '{print $$$$1}' | xxd -r -p > $$@
 endef
 
 # Usage: $(call LINUX_APP_FOLDER_IMAGES,ID,APP_FOLDER_BUILD,APP_FOLDER_DIR,GUEST_MOUNT)
-#   ID               — workload slug (e.g. python); prefixes linux-* guest images and images/<ID>/
+#   ID               — workload slug (e.g. python); prefixes linux-* guest images and benchmark/<ID>/
 #   APP_FOLDER_BUILD — make target that produces the application tree (prerequisite / staleness)
 #   APP_FOLDER_DIR   — host directory copied to /$(GUEST_MOUNT) on Ubuntu and packed into minimal initramfs
 #   GUEST_MOUNT      — guest directory name (e.g. python-root)
@@ -471,7 +476,7 @@ $(eval $(call APP_FOLDER_LINUX_UBUNTU_QCOW,$(1),$(2),$(3),$(4),-firecracker))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),fc,))
 $(eval $(call APP_FOLDER_MINIMAL_INITRD,$(1),$(2),$(3),$(4),qemu,-qemu-microvm))
 
-$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
+$(BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
@@ -483,7 +488,7 @@ endef
 $(eval $(call APP_FOLDER_INIT_MUSL,fc,firecracker))
 $(eval $(call APP_FOLDER_INIT_MUSL,qemu,qemu-microvm))
 
-# Python workload: numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
+# Python workload: benchmarks/numpy/build.sh --linux fills python/root-linux/; initrd mounts it as /python-root.
 $(eval $(call LINUX_APP_FOLDER_IMAGES,python,$(PYTHON_BUILD)/root-linux/.stamp,$(PYTHON_BUILD)/root-linux,python-root))
 $(eval $(call LINUX_APP_FOLDER_IMAGES,valkey,$(VALKEY_BUILD)/root-linux/.tree.stamp,$(VALKEY_BUILD)/root-linux,valkey-root))
 $(eval $(call LINUX_APP_FOLDER_IMAGES,lighttpd,$(LIGHTTPD_BUILD)/root-linux/.tree.stamp,$(LIGHTTPD_BUILD)/root-linux,lighttpd-root))
@@ -497,15 +502,15 @@ comma := ,
 define IMAGES
 
 # Per-workload staged binaries
-$(eval HERMIT_$(1)_UHYVE := $(IMAGES_BUILD)/$(1)-hermit-uhyve)
-$(eval HERMIT_$(1)_SNAPSHOT := $(IMAGES_BUILD)/$(1)-hermit-snapshot)
-$(eval HERMIT_$(1)_UHYVE_SEV := $(IMAGES_BUILD)/$(1)-hermit-uhyve-sev)
-$(eval HERMIT_$(1)_PVH := $(IMAGES_BUILD)/$(1)-hermit-pvh)
-$(eval HERMIT_$(1)_SEVERIFAST := $(IMAGES_BUILD)/$(1)-hermit-severifast)
-$(eval LINUX_$(1)_ELF := $(IMAGES_BUILD)/$(1)-linux)
-$(eval LINUX_$(1)_MUSL_FC := $(IMAGES_BUILD)/$(1)-linux-musl-fc)
-$(eval LINUX_$(1)_MUSL_QEMU := $(IMAGES_BUILD)/$(1)-linux-musl-qemu)
-$(eval LINUX_$(1)_MUSL_CH := $(IMAGES_BUILD)/$(1)-linux-musl-ch)
+$(eval HERMIT_$(1)_UHYVE := $(BUILD)/$(1)-hermit-uhyve)
+$(eval HERMIT_$(1)_SNAPSHOT := $(BUILD)/$(1)-hermit-snapshot)
+$(eval HERMIT_$(1)_UHYVE_SEV := $(BUILD)/$(1)-hermit-uhyve-sev)
+$(eval HERMIT_$(1)_PVH := $(BUILD)/$(1)-hermit-pvh)
+$(eval HERMIT_$(1)_SEVERIFAST := $(BUILD)/$(1)-hermit-severifast)
+$(eval LINUX_$(1)_ELF := $(BUILD)/$(1)-linux)
+$(eval LINUX_$(1)_MUSL_FC := $(BUILD)/$(1)-linux-musl-fc)
+$(eval LINUX_$(1)_MUSL_QEMU := $(BUILD)/$(1)-linux-musl-qemu)
+$(eval LINUX_$(1)_MUSL_CH := $(BUILD)/$(1)-linux-musl-ch)
 
 
 # --- rust build recipes ---
@@ -514,76 +519,76 @@ $(eval LINUX_$(1)_MUSL_CH := $(IMAGES_BUILD)/$(1)-linux-musl-ch)
 	build-$(1)-linux build-$(1)-linux-musl-fc build-$(1)-linux-musl-qemu build-$(1)-linux-musl-ch
 
 build-$(1)-hermit-uhyve: ensure-rust-std-hermit
-	cd images/$(1) && cargo build --release --features uhyve --target x86_64-unknown-hermit
+	cd benchmarks/$(1) && cargo build --release --features uhyve --target x86_64-unknown-hermit
 
 build-$(1)-hermit-uhyve-sev: ensure-rust-std-hermit
-	cd images/$(1) && cargo build --release --features uhyve,hermit/amd-sev --target x86_64-unknown-hermit
+	cd benchmarks/$(1) && cargo build --release --features uhyve,hermit/amd-sev --target x86_64-unknown-hermit
 
 build-$(1)-hermit-severifast: ensure-rust-std-hermit
-	cd images/$(1) && cargo build --release --features hermit/linux-boot,hermit/amd-sev --target x86_64-unknown-hermit
+	cd benchmarks/$(1) && cargo build --release --features hermit/linux-boot,hermit/amd-sev --target x86_64-unknown-hermit
 
 build-$(1)-hermit-snapshot: ensure-rust-std-hermit
-	cd images/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
+	cd benchmarks/$(1) && cargo build --release --features snapshot --target x86_64-unknown-hermit
 
 # MMIO virtio (qemu-microvm, firecracker); do not enable pci-network here.
 build-$(1)-hermit-pvh: ensure-rust-std-hermit
-	cd images/$(1) && cargo rustc --release --features hermit/pvh --target x86_64-unknown-hermit -- -Crelocation-model=static
+	cd benchmarks/$(1) && cargo rustc --release --features hermit/pvh --target x86_64-unknown-hermit -- -Crelocation-model=static
 
 build-$(1)-linux:
-	cd images/$(1) && cargo build --release
+	cd benchmarks/$(1) && cargo build --release
 
 build-$(1)-linux-musl-fc: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features application-shutdown,helpers/firecracker$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
+	cd benchmarks/$(1) && cargo build --release --features application-shutdown,helpers/firecracker$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
 build-$(1)-linux-musl-qemu: ensure-rust-musl
-	cd images/$(1) && cargo build --release --features application-shutdown,helpers/qemu-microvm$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
+	cd benchmarks/$(1) && cargo build --release --features application-shutdown,helpers/qemu-microvm$(if $(filter network nw-boot,$(1)),$(comma)minimal_linux) --target x86_64-unknown-linux-musl
 
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE_SEV),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve-sev)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
-$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEVERIFAST),$(IMAGES_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-severifast)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(IMAGES_TARGET)/release/$(1),build-$(1)-linux)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_FC),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-fc)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_QEMU),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-qemu)
-$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(IMAGES_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE),$(RUST_BENCH_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SNAPSHOT),$(RUST_BENCH_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-snapshot)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_UHYVE_SEV),$(RUST_BENCH_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-uhyve-sev)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_PVH),$(RUST_BENCH_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-pvh)
+$(call COPY_IF_CHANGED,$(HERMIT_$(1)_SEVERIFAST),$(RUST_BENCH_TARGET)/x86_64-unknown-hermit/release/$(1),build-$(1)-hermit-severifast)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_ELF),$(RUST_BENCH_TARGET)/release/$(1),build-$(1)-linux)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_FC),$(RUST_BENCH_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-fc)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_QEMU),$(RUST_BENCH_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-qemu)
+$(call COPY_IF_CHANGED,$(LINUX_$(1)_MUSL_CH),$(RUST_BENCH_TARGET)/x86_64-unknown-linux-musl/release/$(1),build-$(1)-linux-musl-ch)
 
 $(HERMIT_$(1)_SEVERIFAST).hash: $(HERMIT_$(1)_SEVERIFAST) $(FIRECRACKER_KERNEL_HASHER)
 	$(FIRECRACKER_KERNEL_HASHER) $(HERMIT_$(1)_SEVERIFAST) > $(HERMIT_$(1)_SEVERIFAST).hash
 
 # --- qcow2 images ---
 
-$(IMAGES_BUILD)/$(1)-linux-ubuntu.qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF)
-	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark.service $(LINUX_$(1)_ELF),\
+$(BUILD)/$(1)-linux-ubuntu.qcow2: $(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark.service $(LINUX_$(1)_ELF)
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark.service && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) benchmarks/$(1)/benchmark.service && \
 	    mv -f "$$$$tmp" "$$@")
 
-$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2: $(UBUNTU_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
-	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) images/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF),\
+$(BUILD)/$(1)-linux-ubuntu-firecracker.qcow2: $(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF)
+	$(call RUN_IF_NEWER,$(UBUNTU_BASE_IMAGE) benchmarks/$(1)/benchmark-firecracker.service $(LINUX_$(1)_ELF),\
 	  tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	    cp $(UBUNTU_BASE_IMAGE) "$$$$tmp" && \
-	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) images/$(1)/benchmark-firecracker.service && \
+	    $(SUDO_PREFIX) scripts/virt-customize.sh "$$$$tmp" $(LINUX_$(1)_ELF) benchmarks/$(1)/benchmark-firecracker.service && \
 	    mv -f "$$$$tmp" "$$@")
 
-$(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(IMAGES_BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
+$(BUILD)/$(1)-linux-ubuntu-firecracker.raw: $(BUILD)/$(1)-linux-ubuntu-firecracker.qcow2
 	@echo "=== Building $$@ ==="
 	tmp="$$@.tmp.$$$$$$$$" && trap 'rm -f "$$$$tmp"' EXIT && \
 	  qemu-img convert -O raw "$$<" "$$$$tmp" && \
 	  mv -f "$$$$tmp" "$$@"
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
+$(BUILD)/$(1)-linux-minimal-initrd.img: $(LINUX_$(1)_MUSL_FC)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_FC),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_FC) $$$$stage/init && \
 	    (cd $$$$stage && find . | cpio --quiet -H newc -o) | gzip -9 -n > $$@ && \
 	    rm -rf $$$$stage)
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash: $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img
-	sha256sum $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img | awk '{print $$$$1}' | xxd -r -p > $(IMAGES_BUILD)/$(1)-linux-minimal-initrd.img.hash
+$(BUILD)/$(1)-linux-minimal-initrd.img.hash: $(BUILD)/$(1)-linux-minimal-initrd.img
+	sha256sum $(BUILD)/$(1)-linux-minimal-initrd.img | awk '{print $$$$1}' | xxd -r -p > $(BUILD)/$(1)-linux-minimal-initrd.img.hash
 
-$(IMAGES_BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
+$(BUILD)/$(1)-linux-minimal-initrd-qemu-microvm.img: $(LINUX_$(1)_MUSL_QEMU)
 	$(call RUN_IF_NEWER,$(LINUX_$(1)_MUSL_QEMU),\
 	  stage=$$$$(mktemp -d) && \
 	    cp $(LINUX_$(1)_MUSL_QEMU) $$$$stage/init && \
@@ -602,58 +607,58 @@ $(eval $(call IMAGES,memory-overhead))
 # Usage: $(call BENCHMARK,ID,IMAGE,ITERATIONS,NETWORK,OTHER_ARGS,TIMEOUT_SECS,RUN_PREFIX,APP_FOLDER_BASE)
 #   RUN_PREFIX — optional command prefix (e.g. systemd-run … --) for cgroup-scoped runs
 #   ID         — benchmark slug and target prefix (e.g. network-send)
-#   IMAGE      — guest image stem under images/ (e.g. network for network-send)
+#   IMAGE      — guest image stem under build/ (e.g. network for network-send)
 #   NETWORK    — non-empty adds ensure-tap-devices
 #   OTHER_ARGS — optional extra args passed to cargo run (e.g. --concurrency 10)
 #   TIMEOUT_SECS — wall-clock cap for one platform run (required)
 #   APP_FOLDER_BASE — optional Hermit virtio-fs host tree; variants use $(8), $(8)-snapshot, $(8)-pvh, $(8)-sev
 
 define BENCHMARK
-bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-hermit: $(UHYVE_BIN) $(BUILD)/$(2)-hermit-uhyve $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve \
+	  --hermit-image $(BUILD)/$(2)-hermit-uhyve \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
-bench-$(1)-uhyve-sev-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-uhyve-sev $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-sev-hermit: $(UHYVE_BIN) $(BUILD)/$(2)-hermit-uhyve-sev $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-hermit \
 	  --sev \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve-sev \
+	  --hermit-image $(BUILD)/$(2)-hermit-uhyve-sev \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-sev-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)-sev),) \
 	  $(5)
 
-bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(IMAGES_BUILD)/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
+bench-$(1)-uhyve-snapshot-hermit: $(UHYVE_BIN) $(BUILD)/$(2)-hermit-snapshot $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform uhyve-snapshot-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-snapshot \
+	  --hermit-image $(BUILD)/$(2)-hermit-snapshot \
 	  --hypervisor-bin $(UHYVE_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__uhyve-snapshot-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)-snapshot),) \
 	  $(5)
 
-bench-$(1)-qemu-hermit: $(IMAGES_BUILD)/$(2)-hermit-uhyve images/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-hermit: $(BUILD)/$(2)-hermit-uhyve hermit-loader/hermit-loader-x86_64 $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-uhyve \
-	  --loader images/hermit-loader-x86_64 \
+	  --hermit-image $(BUILD)/$(2)-hermit-uhyve \
+	  --loader hermit-loader/hermit-loader-x86_64 \
 	  --out-file $(OUT_DIR)/$(1)__qemu-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
@@ -670,101 +675,101 @@ bench-$(1)-gramine-tdx: $(GRAMINE_BIN) $(LINUX_$(2)_ELF) $(if $(4),ensure-tap-de
 	  $(if $(8),--app-folder-host $(abspath $(8)),) \
 	  $(5)
 
-bench-$(1)-qemu-microvm-hermit: $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-hermit: $(BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-microvm-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
+	  --hermit-image $(BUILD)/$(2)-hermit-pvh \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-hermit.json \
 	  $(if $(8),--app-folder-host $(abspath $(8)-pvh),) \
 	  $(5)
 
-bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit: $(FIRECRACKER_BIN) $(BUILD)/$(2)-hermit-pvh $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-hermit \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-pvh \
+	  --hermit-image $(BUILD)/$(2)-hermit-pvh \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit.json \
 	  $(5)
 
-bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(IMAGES_BUILD)/$(2)-hermit-severifast $(IMAGES_BUILD)/$(2)-hermit-severifast.hash $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-hermit-sev: $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(BUILD)/$(2)-hermit-severifast $(BUILD)/$(2)-hermit-severifast.hash $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-hermit-sev \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --hermit-image $(IMAGES_BUILD)/$(2)-hermit-severifast \
-	  --kernel-hash $(IMAGES_BUILD)/$(2)-hermit-severifast.hash \
+	  --hermit-image $(BUILD)/$(2)-hermit-severifast \
+	  --kernel-hash $(BUILD)/$(2)-hermit-severifast.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-hermit-sev.json \
 	  $(5)
 
-bench-$(1)-qemu-linux-ubuntu: $(IMAGES_BUILD)/$(2)-linux-ubuntu.qcow2 $(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-linux-ubuntu: $(BUILD)/$(2)-linux-ubuntu.qcow2 $(UBUNTU_VMLINUZ) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-disk-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk $(IMAGES_BUILD)/$(2)-linux-ubuntu.qcow2 \
+	  --disk $(BUILD)/$(2)-linux-ubuntu.qcow2 \
 	  --kernel $(UBUNTU_VMLINUZ) \
 	  --initramfs $(UBUNTU_INITRAMFS) \
 	  --out-file $(OUT_DIR)/$(1)__qemu-linux-ubuntu.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-ubuntu: $(FIRECRACKER_BIN) $(IMAGES_BUILD)/$(2)-linux-ubuntu-firecracker.raw $(UBUNTU_VMLINUX) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-ubuntu: $(FIRECRACKER_BIN) $(BUILD)/$(2)-linux-ubuntu-firecracker.raw $(UBUNTU_VMLINUX) $(UBUNTU_INITRAMFS) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-ubuntu \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --disk $(IMAGES_BUILD)/$(2)-linux-ubuntu-firecracker.raw \
+	  --disk $(BUILD)/$(2)-linux-ubuntu-firecracker.raw \
 	  --kernel $(UBUNTU_VMLINUX) \
 	  --initramfs $(UBUNTU_INITRAMFS) \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-ubuntu.json \
 	  $(5)
 
-bench-$(1)-qemu-microvm-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(IMAGES_BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
+bench-$(1)-qemu-microvm-linux-minimal: $(BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img $(BUILD)/linux-kernel/vmlinuz $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform qemu-microvm-minimal-linux \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img \
+	  --kernel $(BUILD)/linux-kernel/vmlinuz \
+	  --initramfs $(BUILD)/$(2)-linux-minimal-initrd-qemu-microvm.img \
 	  --out-file $(OUT_DIR)/$(1)__qemu-microvm-linux-minimal.json \
 	  $(5)
 
-bench-$(1)-firecracker-linux-minimal: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal: $(BUILD)/$(2)-linux-minimal-initrd.img $(BUILD)/linux-kernel/vmlinux-pvh $(FIRECRACKER_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-pvh \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
+	  --kernel $(BUILD)/linux-kernel/vmlinux-pvh \
+	  --initramfs $(BUILD)/$(2)-linux-minimal-initrd.img \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --out-file $(OUT_DIR)/$(1)__firecracker-linux-minimal.json \
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(BUILD)/$(2)-linux-minimal-initrd.img $(BUILD)/$(2)-linux-minimal-initrd.img.hash $(BUILD)/linux-kernel/vmlinuz-sev $(BUILD)/linux-kernel/vmlinuz-sev.hash $(FIRECRACKER_BIN) $(SNP_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal-severifast-bzimage \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinuz-sev.hash \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
+	  --kernel $(BUILD)/linux-kernel/vmlinuz-sev \
+	  --kernel-hash $(BUILD)/linux-kernel/vmlinuz-sev.hash \
+	  --initramfs $(BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_FW_BIN) \
 	  --sev \
@@ -772,16 +777,16 @@ bench-$(1)-firecracker-linux-minimal-severifast-bzimage: $(IMAGES_BUILD)/$(2)-li
 	  $(5)
 	scripts/kill-leftover.sh firecracker $$@ $(OUT_DIR)/leftover-processes.log
 
-bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash $(IMAGES_BUILD)/linux-kernel/vmlinux-sev $(IMAGES_BUILD)/linux-kernel/vmlinux-sev.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
+bench-$(1)-firecracker-linux-minimal-severifast-directboot: $(BUILD)/$(2)-linux-minimal-initrd.img $(BUILD)/$(2)-linux-minimal-initrd.img.hash $(BUILD)/linux-kernel/vmlinux-sev $(BUILD)/linux-kernel/vmlinux-sev.hash $(FIRECRACKER_BIN) $(SNP_DIRECT_BOOT_FW_BIN) $(if $(4),ensure-tap-devices,)
 	@echo "=== Running $$@ (timeout $(6)s) ==="
 	-$(7) timeout --foreground $(6) cargo run --release -- run \
 	  --platform firecracker-linux-minimal-severifast-directboot \
 	  --benchmark $(1) \
 	  --iterations $(3) \
-	  --kernel $(IMAGES_BUILD)/linux-kernel/vmlinux-sev \
-	  --kernel-hash $(IMAGES_BUILD)/linux-kernel/vmlinux-sev.hash \
-	  --initramfs $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img \
-	  --initrd-hash $(IMAGES_BUILD)/$(2)-linux-minimal-initrd.img.hash \
+	  --kernel $(BUILD)/linux-kernel/vmlinux-sev \
+	  --kernel-hash $(BUILD)/linux-kernel/vmlinux-sev.hash \
+	  --initramfs $(BUILD)/$(2)-linux-minimal-initrd.img \
+	  --initrd-hash $(BUILD)/$(2)-linux-minimal-initrd.img.hash \
 	  --hypervisor-bin $(FIRECRACKER_BIN) \
 	  --loader $(SNP_DIRECT_BOOT_FW_BIN) \
 	  --sev \
@@ -873,7 +878,7 @@ bench-all-sev: bench-hello-sev bench-network-send-sev bench-network-receive-sev 
 clean:
 	$(SUDO_PREFIX) scripts/create_tap.sh --delete
 	rm -rf \
-	    images/hermit-loader-x86_64 \
-	    images/hermit-loader-x86_64-fc \
-	    $(IMAGES_TARGET) \
-	    $(IMAGES_BUILD)
+	    hermit-loader/hermit-loader-x86_64 \
+	    hermit-loader/hermit-loader-x86_64-fc \
+	    $(RUST_BENCH_TARGET) \
+	    $(BUILD)
