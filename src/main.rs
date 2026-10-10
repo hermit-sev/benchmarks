@@ -4,6 +4,7 @@ mod cli;
 mod config;
 mod criterion_runner;
 mod hypervisor;
+mod matrix;
 mod result;
 
 use anyhow::Context;
@@ -11,6 +12,8 @@ use clap::Parser;
 
 use cli::BenchArgs;
 use cli::{Cli, Command};
+use config::Config;
+use matrix::{Filter, Status};
 
 const PINNED_CPUS: [usize; 2] = [0, 1];
 const PINNED_NUMA_NODE: usize = 0;
@@ -39,10 +42,25 @@ fn pin_process_to_host_cpus() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    pin_process_to_host_cpus()?;
 
     match cli.command {
+        Command::List(args) => {
+            let config = Config::load(&std::env::current_dir()?)?;
+            let capabilities = matrix::machine_capabilities(&config.machine);
+            let filters = Filter::parse_all(&config, &args.filters)?;
+            let entries = matrix::select(matrix::build(&config, &capabilities), &filters);
+
+            let width = entries.iter().map(|e| e.id.len()).max().unwrap_or(0);
+            for entry in entries {
+                match entry.status {
+                    Status::Runnable if !args.all => println!("{}", entry.id),
+                    _ if args.all => println!("{:width$}  {}", entry.id, entry.status),
+                    _ => {}
+                }
+            }
+        }
         Command::Run(args) => {
+            pin_process_to_host_cpus()?;
             let concurrency_values: Vec<usize> =
                 args.concurrency.clone().unwrap_or_else(|| vec![1]);
             let memory = args.memory_mib.clone().unwrap_or_else(|| vec![]);

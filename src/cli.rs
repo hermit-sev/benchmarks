@@ -19,6 +19,18 @@ pub struct Cli {
 #[derive(Subcommand)]
 pub enum Command {
     Run(RunArgs),
+    /// List the benchmark runs matching all filters
+    List(ListArgs),
+}
+
+#[derive(Parser)]
+pub struct ListArgs {
+    /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+    pub filters: Vec<String>,
+
+    /// Also list runs that won't run, with the reason
+    #[arg(long)]
+    pub all: bool,
 }
 
 #[derive(Parser, Clone)]

@@ -1,0 +1,219 @@
+//! The benchmark × platform matrix: which runs exist, which of them can run on this
+//! machine, and selecting runs with filters.
+//!
+//! A run ID is `<benchmark>@<platform>`, e.g. `hello@qemu.hermit`.
+
+use std::collections::HashSet;
+use std::fmt;
+use std::fs;
+
+use anyhow::{bail, Result};
+
+use crate::config::{AppKind, Config, Machine, MachineCapability};
+
+pub struct Entry<'a> {
+    pub id: String,
+    pub platform: &'a str,
+    pub status: Status<'a>,
+    tokens: Vec<&'a str>,
+}
+
+/// Why a run is (not) runnable, most fundamental reason first.
+pub enum Status<'a> {
+    Runnable,
+    /// The platform has `default: false`; runnable when named explicitly.
+    OptIn,
+    /// This machine lacks a capability the platform requires.
+    Unavailable(MachineCapability),
+    /// Excluded in `bench.yaml`, with the given reason.
+    Excluded(&'a str),
+    /// The app can't be built for or run on the platform.
+    Unsupported(String),
+}
+
+impl fmt::Display for Status<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Status::Runnable => write!(f, "runnable"),
+            Status::OptIn => write!(f, "opt-in: name the platform explicitly"),
+            Status::Unavailable(capability) => write!(f, "unavailable: needs {capability}"),
+            Status::Excluded(reason) => write!(f, "excluded: {reason}"),
+            Status::Unsupported(reason) => write!(f, "unsupported: {reason}"),
+        }
+    }
+}
+
+/// A command-line filter. A run is selected if it matches all filters.
+pub enum Filter {
+    /// Matches if it equals one of the run's tokens (see [`Config::tokens`]).
+    Keyword(String),
+    /// Glob (`*`, `?`) matched against the run ID.
+    Selector(String),
+}
+
+impl Filter {
+    /// Parses filter arguments: anything containing `@`, `*` or `?` is a selector,
+    /// everything else a keyword. Fails on keywords that match no run.
+    pub fn parse_all(config: &Config, args: &[String]) -> Result<Vec<Filter>> {
+        let keywords = config.keywords();
+        args.iter()
+            .map(|arg| {
+                if arg.contains(['@', '*', '?']) {
+                    Ok(Filter::Selector(arg.clone()))
+                } else if keywords.contains(arg.as_str()) {
+                    Ok(Filter::Keyword(arg.clone()))
+                } else {
+                    bail!("unknown keyword `{arg}`")
+                }
+            })
+            .collect()
+    }
+
+    fn matches(&self, entry: &Entry) -> bool {
+        match self {
+            Filter::Keyword(keyword) => entry.tokens.contains(&keyword.as_str()),
+            Filter::Selector(pattern) => glob_match(pattern, &entry.id),
+        }
+    }
+
+    /// Whether this filter selects exactly the entry's platform (for opt-in platforms).
+    fn names_platform(&self, entry: &Entry) -> bool {
+        match self {
+            Filter::Keyword(keyword) => keyword == entry.platform,
+            Filter::Selector(pattern) => glob_match(pattern, &entry.id),
+        }
+    }
+}
+
+/// Capabilities of this machine: detected from sysfs, overridden by `machine.yaml`.
+pub fn machine_capabilities(machine: &Machine) -> HashSet<MachineCapability> {
+    let candidates = [
+        (
+            MachineCapability::SevSnp,
+            "/sys/module/kvm_amd/parameters/sev_snp",
+        ),
+        (
+            MachineCapability::Tdx,
+            "/sys/module/kvm_intel/parameters/tdx",
+        ),
+    ];
+    candidates
+        .into_iter()
+        .filter(
+            |(capability, path)| match machine.capabilities.get(capability) {
+                Some(&enabled) => enabled,
+                None => fs::read_to_string(path).is_ok_and(|v| matches!(v.trim(), "Y" | "1")),
+            },
+        )
+        .map(|(capability, _)| capability)
+        .collect()
+}
+
+/// All benchmark × platform combinations, in config order.
+pub fn build<'a>(config: &'a Config, capabilities: &HashSet<MachineCapability>) -> Vec<Entry<'a>> {
+    let mut entries = Vec::new();
+    for (benchmark_name, benchmark) in &config.benchmarks {
+        let app = &config.apps[&benchmark.app];
+        for (platform_id, platform) in &config.platforms {
+            let tokens = config.tokens(benchmark_name, platform_id);
+            let flavor = &platform.image.flavor;
+            let missing_capability = app.needs.iter().find(|n| !platform.provides.contains(n));
+            let exclude = benchmark
+                .exclude
+                .iter()
+                .find(|e| e.filter.iter().all(|k| tokens.contains(&k.as_str())));
+            let unavailable = platform.requires.iter().find(|r| !capabilities.contains(r));
+
+            let status =
+                if app.kind == AppKind::Container && config.flavors[flavor].container.is_none() {
+                    Status::Unsupported(format!("flavor `{flavor}` can't build container apps"))
+                } else if let Some(capability) = missing_capability {
+                    Status::Unsupported(format!("platform doesn't provide {capability}"))
+                } else if let Some(exclude) = exclude {
+                    Status::Excluded(&exclude.reason)
+                } else if let Some(&capability) = unavailable {
+                    Status::Unavailable(capability)
+                } else if !platform.default {
+                    Status::OptIn
+                } else {
+                    Status::Runnable
+                };
+
+            entries.push(Entry {
+                id: format!("{benchmark_name}@{platform_id}"),
+                platform: platform_id,
+                status,
+                tokens,
+            });
+        }
+    }
+    entries
+}
+
+/// Keeps the entries matching all filters. Opt-in entries become runnable if a
+/// filter names their platform explicitly.
+pub fn select<'a>(entries: Vec<Entry<'a>>, filters: &[Filter]) -> Vec<Entry<'a>> {
+    entries
+        .into_iter()
+        .filter(|entry| filters.iter().all(|f| f.matches(entry)))
+        .map(|mut entry| {
+            if matches!(entry.status, Status::OptIn)
+                && filters.iter().any(|f| f.names_platform(&entry))
+            {
+                entry.status = Status::Runnable;
+            }
+            entry
+        })
+        .collect()
+}
+
+/// Matches `text` against a glob pattern supporting `*` (any sequence) and `?` (any character).
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let text: Vec<char> = text.chars().collect();
+    let (mut p, mut t) = (0, 0);
+    // Position after the last `*` and the text position it currently matches up to.
+    let mut backtrack: Option<(usize, usize)> = None;
+    while t < text.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                backtrack = Some((p + 1, t));
+                p += 1;
+            }
+            Some(&c) if c == '?' || c == text[t] => {
+                p += 1;
+                t += 1;
+            }
+            _ => match backtrack {
+                Some((star_p, star_t)) => {
+                    p = star_p;
+                    t = star_t + 1;
+                    backtrack = Some((star_p, star_t + 1));
+                }
+                None => return false,
+            },
+        }
+    }
+    pattern[p..].iter().all(|&c| c == '*')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glob() {
+        assert!(glob_match(
+            "network-*@firecracker.*",
+            "network-send@firecracker.hermit"
+        ));
+        assert!(glob_match("*@*.*.sev", "hello@uhyve.hermit.sev"));
+        assert!(glob_match("hello@qemu.hermit", "hello@qemu.hermit"));
+        assert!(glob_match("h?llo@*", "hello@qemu.hermit"));
+        assert!(!glob_match(
+            "*@*.*.sev",
+            "hello@firecracker.linux-minimal.sev-bzimage"
+        ));
+        assert!(!glob_match("hello@qemu.*", "hello@qemu-microvm.hermit"));
+    }
+}

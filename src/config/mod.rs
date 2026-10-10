@@ -7,6 +7,7 @@
 //! as strings, but are guaranteed to resolve after [`Config::load`].
 
 use std::collections::HashSet;
+use std::fmt;
 use std::fs;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -231,11 +232,28 @@ pub enum PlatformCapability {
     AppFolder,
 }
 
+impl fmt::Display for PlatformCapability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PlatformCapability::AppFolder => "app-folder",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MachineCapability {
     SevSnp,
     Tdx,
+}
+
+impl fmt::Display for MachineCapability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MachineCapability::SevSnp => "sev-snp",
+            MachineCapability::Tdx => "tdx",
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -579,17 +597,27 @@ impl Config {
         Ok(())
     }
 
-    /// All tokens a keyword filter can match: benchmark and app names, the parts of
-    /// platform IDs and platform tags.
+    /// All tokens a keyword filter can match, i.e. the union of [`Self::tokens`].
     pub fn keywords(&self) -> HashSet<&str> {
-        let mut keywords: HashSet<&str> = HashSet::new();
-        keywords.extend(self.benchmarks.keys().map(String::as_str));
-        keywords.extend(self.apps.keys().map(String::as_str));
-        for (id, platform) in &self.platforms {
-            keywords.extend(id.split('.'));
-            keywords.extend(platform.tags.iter().map(String::as_str));
-        }
-        keywords
+        self.benchmarks
+            .keys()
+            .flat_map(|benchmark| {
+                self.platforms
+                    .keys()
+                    .flat_map(move |platform| self.tokens(benchmark, platform))
+            })
+            .collect()
+    }
+
+    /// Tokens a keyword filter is matched against for one run: benchmark and app name,
+    /// the platform ID and its parts, and the platform's tags.
+    ///
+    /// Panics if `benchmark` or `platform` is unknown.
+    pub fn tokens<'a>(&'a self, benchmark: &'a str, platform: &'a str) -> Vec<&'a str> {
+        let mut tokens = vec![benchmark, self.benchmarks[benchmark].app.as_str(), platform];
+        tokens.extend(platform.split('.'));
+        tokens.extend(self.platforms[platform].tags.iter().map(String::as_str));
+        tokens
     }
 
     /// Inputs without `/` and `{...}` placeholders in the command (except `{output}`)
