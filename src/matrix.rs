@@ -215,7 +215,10 @@ impl Filter {
                 if arg.contains(['@', '*', '?']) {
                     Ok(Filter::Selector(arg.clone()))
                 } else if keywords.contains(arg.as_str())
-                    || config.benchmarks.keys().any(|b| b.starts_with(arg.as_str()))
+                    || config
+                        .benchmarks
+                        .keys()
+                        .any(|b| b.starts_with(arg.as_str()))
                 {
                     Ok(Filter::Keyword(arg.clone()))
                 } else {
