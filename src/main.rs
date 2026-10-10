@@ -6,6 +6,7 @@ mod criterion_runner;
 mod hypervisor;
 mod matrix;
 mod result;
+mod runner;
 
 use std::collections::HashSet;
 use std::io::IsTerminal;
@@ -61,6 +62,38 @@ fn main() -> anyhow::Result<()> {
                     _ if args.all => println!("{:width$}  {}", entry.id, entry.status),
                     _ => {}
                 }
+            }
+        }
+        Command::Run { filters } => {
+            let config = Config::load(&std::env::current_dir()?)?;
+            let capabilities = matrix::machine_capabilities(&config.machine);
+
+            // Build a list of benchmarks to run
+            let filters = Filter::parse_all(&config, &filters)?;
+            let entries: Vec<_> = matrix::select(matrix::build(&config, &capabilities), &filters)
+                .into_iter()
+                .filter(|e| matches!(e.status, Status::Runnable))
+                .collect();
+            if entries.is_empty() {
+                bail!("no runnable runs match; see `hyperbench list --all`");
+            }
+
+            // Actually run the benchmarks
+            let outcomes = runner::run_all(&config, &entries)?;
+
+            println!("\nSummary:");
+            let width = entries.iter().map(|e| e.id.len()).max().unwrap_or(0);
+            let colored = std::io::stdout().is_terminal();
+            for (entry, outcome) in entries.iter().zip(&outcomes) {
+                if colored {
+                    println!("  {:width$}  {outcome:#}", entry.id);
+                } else {
+                    println!("  {:width$}  {outcome}", entry.id);
+                }
+            }
+            let failed = outcomes.iter().filter(|o| !o.is_ok()).count();
+            if failed > 0 {
+                bail!("{failed} of {} runs failed", outcomes.len());
             }
         }
         Command::Exec { run_id } => {

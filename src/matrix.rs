@@ -18,7 +18,6 @@ use crate::config::{
 };
 
 /// Everything needed to execute one run.
-#[allow(dead_code)]
 pub struct Invocation {
     pub args: RunArgs,
     /// Seconds.

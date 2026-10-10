@@ -20,6 +20,11 @@ pub struct Cli {
 pub enum Command {
     /// List the benchmark runs matching all filters
     List(ListArgs),
+    /// Execute the runnable benchmark runs matching all filters
+    Run {
+        /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+        filters: Vec<String>,
+    },
     /// Execute a single run in this process, regardless of its status
     Exec {
         /// Run ID, e.g. `hello@qemu.hermit`
