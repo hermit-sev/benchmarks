@@ -283,6 +283,9 @@ pub struct App {
     /// Build directory, resolved against the `bench.yaml` location.
     #[serde(default)]
     pub dir: PathBuf,
+    /// Directory of the `bench.yaml`, relative to the repo root. Holds the systemd units.
+    #[serde(skip)]
+    pub bench_dir: PathBuf,
     /// Flavor ID to features appended to the flavor's.
     #[serde(default)]
     pub extra_features: IndexMap<String, Vec<String>>,
@@ -530,6 +533,7 @@ impl Config {
             }
             let mut file: BenchFile = read_yaml(&path)?;
             file.app.dir = dir.join(&file.app.dir);
+            file.app.bench_dir = dir.strip_prefix(root)?.to_path_buf();
             for mut benchmark in file.benchmarks {
                 benchmark.app = file.app.name.clone();
                 insert_unique(

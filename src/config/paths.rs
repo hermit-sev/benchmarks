@@ -71,7 +71,7 @@ pub fn image_path(app: &App, image: &Image, flavor: &Flavor) -> PathBuf {
     };
     match image.kind {
         ImageKind::Elf => match app.kind {
-            AppKind::Rust => dir.join(&app.name),
+            AppKind::Rust => rust_app_path(&app.name, &image.flavor),
             AppKind::Container => {
                 let container = flavor.container.as_ref().unwrap_or_else(|| {
                     panic!("flavor `{}` can't build container apps", image.flavor)
@@ -84,6 +84,11 @@ pub fn image_path(app: &App, image: &Image, flavor: &Flavor) -> PathBuf {
         ImageKind::UbuntuRaw => dir.join(format!("ubuntu-{}.raw", service_stem())),
         ImageKind::MinimalInitrd => dir.join("initrd.img"),
     }
+}
+
+/// Binary of a rust app built for a flavor.
+pub fn rust_app_path(app: &str, flavor: &str) -> PathBuf {
+    app_dir(app).join(flavor).join(app)
 }
 
 /// Built tree of a container app. Flavors with identical container settings share it.
