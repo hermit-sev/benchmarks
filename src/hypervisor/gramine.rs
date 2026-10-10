@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
-use std::time::{Instant, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 use std::{env, fmt};
 
 pub struct GramineQemuBackend {
@@ -152,7 +152,7 @@ impl GramineQemuBackend {
         };
 
         let (directory, filename) = split_app_path(&executable_path)?;
-        let mut manifest_path = executable_path.with_added_extension("manifest");
+        let manifest_path = executable_path.with_added_extension("manifest");
 
         let entrypoint = executable_path
             .canonicalize()?
