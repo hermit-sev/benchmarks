@@ -632,12 +632,12 @@ impl Config {
             .collect()
     }
 
-    /// Tokens a keyword filter is matched against for one run: benchmark and app name,
-    /// the platform ID and its parts, and the platform's tags.
+    /// Tokens a keyword filter is matched against for one run: benchmark name, the
+    /// platform ID and its parts, and the platform's tags.
     ///
-    /// Panics if `benchmark` or `platform` is unknown.
+    /// Panics if `platform` is unknown.
     pub fn tokens<'a>(&'a self, benchmark: &'a str, platform: &'a str) -> Vec<&'a str> {
-        let mut tokens = vec![benchmark, self.benchmarks[benchmark].app.as_str(), platform];
+        let mut tokens = vec![benchmark, platform];
         tokens.extend(platform.split('.'));
         tokens.extend(self.platforms[platform].tags.iter().map(String::as_str));
         tokens

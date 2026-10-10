@@ -223,11 +223,14 @@ impl Filter {
         }
     }
 
-    /// Whether this filter selects exactly the entry's platform (for opt-in platforms).
+    /// Whether this filter spells out the entry's platform, without wildcards (for
+    /// opt-in platforms).
     fn names_platform(&self, entry: &Entry) -> bool {
         match self {
             Filter::Keyword(keyword) => keyword == entry.platform,
-            Filter::Selector(pattern) => glob_match(pattern, &entry.id),
+            Filter::Selector(pattern) => pattern
+                .split_once('@')
+                .is_some_and(|(_, platform)| platform == entry.platform),
         }
     }
 }
