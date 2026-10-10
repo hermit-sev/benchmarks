@@ -4,8 +4,6 @@ mod criterion_runner;
 mod hypervisor;
 mod result;
 
-use std::path::{Path, PathBuf};
-
 use anyhow::Context;
 use clap::Parser;
 
