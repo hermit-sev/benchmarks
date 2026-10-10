@@ -127,6 +127,11 @@ fn runnable_entries<'a>(config: &'a Config, filters: &[String]) -> anyhow::Resul
     if entries.is_empty() {
         bail!("no runnable runs match; see `hyperbench list --all`");
     }
+    println!("Selected {} runs:", entries.len());
+    for entry in &entries {
+        println!("  {}", entry.id);
+    }
+    println!();
     Ok(entries)
 }
 
