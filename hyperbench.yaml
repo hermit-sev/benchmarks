@@ -78,9 +78,10 @@ custom:
 # How an app is compiled for a guest. Flavor ID: <guest>.<key>
 # Group values are defaults; a flavor's own value replaces them (no merging).
 #   target/features/rustc-args: rust apps (`cargo rustc` when rustc-args is set)
-#   container-args/libhermit:   container apps (build.sh args); without container-args
-#                               the flavor doesn't support container apps.
-#                               Identical settings share one tree.
+#   container:                  container apps are built from <app dir>/<container>.dockerfile;
+#                               without it (or that file) the flavor can't build the app.
+#   libhermit:                  passed to the container build as LIBHERMIT.
+#                               Identical container settings share one tree.
 flavors:
   hermit:
     target: x86_64-unknown-hermit
@@ -88,16 +89,14 @@ flavors:
     flavors:
       uhyve:
         features: [uhyve]
-        container-args: [--hermit]
+        container: hermit
         libhermit: uhyve
       uhyve-sev:
         features: [uhyve, hermit/amd-sev]
-        container-args: [--hermit]
+        container: hermit
         libhermit: sev-uhyve
       snapshot:
         features: [snapshot]
-        container-args: [--hermit, --snapshot]
-        libhermit: uhyve
       # MMIO virtio (qemu-microvm, firecracker); do not enable pci-network here.
       pvh:
         features: [hermit/pvh]
@@ -107,17 +106,17 @@ flavors:
   linux:
     flavors:
       gnu:
-        container-args: [--linux]
+        container: linux
       musl-fc:
         target: x86_64-unknown-linux-musl
         requires: [toolchain.rust-musl]
         features: [application-shutdown, helpers/firecracker]
-        container-args: [--linux]
+        container: linux
       musl-qemu:
         target: x86_64-unknown-linux-musl
         requires: [toolchain.rust-musl]
         features: [application-shutdown, helpers/qemu-microvm]
-        container-args: [--linux]
+        container: linux
 
 # Platforms grouped by hypervisor. Platform ID: <hypervisor>.<key>, key = <guest>[.<variant>].
 #
@@ -254,3 +253,4 @@ hypervisors:
         artifacts:
           loader: custom.gramine-tdx
         requires: [tdx]
+        # todo: add tdx flag

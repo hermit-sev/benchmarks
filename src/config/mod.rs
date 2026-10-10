@@ -154,8 +154,9 @@ pub struct Flavor {
 
 #[derive(Debug)]
 pub struct ContainerBuild {
-    pub args: Vec<String>,
-    /// Key into [`Config::libhermit`].
+    /// Key into [`App::containers`].
+    pub mode: String,
+    /// Key into [`Config::libhermit`]; passed to the build as `LIBHERMIT`.
     pub libhermit: Option<String>,
 }
 
@@ -289,23 +290,27 @@ pub struct App {
     /// Flavor ID to features appended to the flavor's.
     #[serde(default)]
     pub extra_features: IndexMap<String, Vec<String>>,
-    /// Container apps: build inputs, globs relative to `dir`.
-    #[serde(default)]
-    pub inputs: Vec<String>,
     /// Container apps: entry ELF inside the built tree.
     pub binary: Option<String>,
-    /// Container apps: directory name the tree is mounted at in Linux guests.
+    /// Container apps: directory the tree is extracted from in the container image, and
+    /// mounted at in Linux guests.
     pub guest_mount: Option<String>,
     #[serde(default)]
     pub needs: Vec<PlatformCapability>,
-    /// Copied from `dir` into the built tree.
+    /// Files in `dir` copied into the built tree.
     #[serde(default)]
     pub extra_files: Vec<String>,
-    /// File name in `dir` to artifact, symlinked before building.
+    /// Name to binary inside its built tree. Built from `<name>.dockerfile`.
     #[serde(default)]
-    pub links: IndexMap<String, String>,
-    #[serde(default)]
-    pub host_tools: IndexMap<String, HostTool>,
+    pub host_tools: IndexMap<String, String>,
+}
+
+impl App {
+    /// Dockerfile of a flavor's container mode or a host tool, in `dir`, the build
+    /// context. A container app supports exactly the modes it has a dockerfile for.
+    pub fn dockerfile(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.dockerfile"))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -313,13 +318,6 @@ pub struct App {
 pub enum AppKind {
     Rust,
     Container,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct HostTool {
-    pub args: Vec<String>,
-    pub binary: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -431,7 +429,7 @@ struct FlavorEntry {
     features: Vec<String>,
     #[serde(default)]
     rustc_args: Vec<String>,
-    container_args: Option<Vec<String>>,
+    container: Option<String>,
     libhermit: Option<String>,
 }
 
@@ -490,8 +488,8 @@ impl Config {
         let mut flavors = IndexMap::new();
         for (guest, group) in global.flavors {
             for (key, entry) in group.flavors {
-                let container = entry.container_args.map(|args| ContainerBuild {
-                    args,
+                let container = entry.container.map(|mode| ContainerBuild {
+                    mode,
                     libhermit: entry.libhermit,
                 });
                 let flavor = Flavor {
@@ -708,7 +706,7 @@ impl Config {
     }
 
     /// The directory must exist, container apps need `binary` and `guest-mount`,
-    /// `extra-features` must name existing flavors and `links` must resolve.
+    /// host tools need a dockerfile and `extra-features` must name existing flavors.
     fn check_app(&self, app: &App) -> Result<()> {
         ensure!(
             app.dir.is_dir(),
@@ -722,13 +720,17 @@ impl Config {
                 "container apps need a `guest-mount`"
             );
         }
+        for tool in app.host_tools.keys() {
+            let dockerfile = app.dockerfile(tool);
+            ensure!(dockerfile.is_file(), "{} not found", dockerfile.display());
+        }
         for flavor in app.extra_features.keys() {
             ensure!(
                 self.flavors.contains_key(flavor),
                 "unknown flavor `{flavor}` in extra-features"
             );
         }
-        self.check_refs(app.links.values())
+        Ok(())
     }
 
     /// [`Self::check_ref`] for each reference.

@@ -93,16 +93,15 @@ pub fn rust_app_path(app: &str, flavor: &str) -> PathBuf {
 
 /// Built tree of a container app. Flavors with identical container settings share it.
 pub fn tree_path(app: &str, container: &ContainerBuild) -> PathBuf {
-    let mut key: Vec<&str> = container
-        .args
-        .iter()
-        .map(|arg| arg.trim_start_matches("--"))
-        .collect();
-    key.extend(container.libhermit.as_deref());
-    app_dir(app).join(format!("tree-{}", key.join("-")))
+    let mut name = format!("tree-{}", container.mode);
+    if let Some(libhermit) = &container.libhermit {
+        name = format!("{name}-{libhermit}");
+    }
+    app_dir(app).join(name)
 }
 
-pub fn host_tool_path(app: &str, tool: &str) -> PathBuf {
+/// Built tree of a container app's host tool.
+pub fn host_tool_tree(app: &str, tool: &str) -> PathBuf {
     app_dir(app).join(tool)
 }
 

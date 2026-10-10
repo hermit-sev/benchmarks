@@ -1,11 +1,10 @@
 app:
   name: valkey
   kind: container
-  inputs: [build.sh, "*.dockerfile"]
   binary: bin/valkey-server
   guest-mount: valkey-root
   host-tools:
-    valkey-benchmark: {args: [--benchmark], binary: bin/valkey-benchmark}
+    valkey-benchmark: bin/valkey-benchmark
 
 benchmarks:
   - name: valkey
@@ -17,4 +16,3 @@ benchmarks:
     exclude:
       - {filter: [sev], reason: "not in the Makefile matrix, untested"}
       - {filter: [gramine], reason: "not in the Makefile matrix, untested"}
-      - {filter: [snapshot], reason: "build.sh has no --snapshot"}

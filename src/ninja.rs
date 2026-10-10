@@ -25,6 +25,8 @@ const LINUX_SRC: &str = "download.linux-src";
 const UBUNTU_BASE: &str = "download.ubuntu-base";
 const BENCH_TARGET_DIR: &str = "benchmarks/target";
 const VIRT_CUSTOMIZE: &str = "scripts/virt-customize.sh";
+const APP_FOLDER_INITRD: &str = "scripts/build-app-folder-minimal-initrd.sh";
+const STAGE_APP_FOLDER: &str = "scripts/stage-app-folder-initrd.sh";
 const FORCE: &str = "FORCE";
 
 /// A generated ninja file and the outputs it can build.
@@ -309,54 +311,100 @@ impl Buildable for Custom {
 }
 
 impl Buildable for App {
+    /// The app's host tools, and its build, guest image and image hashes for every
+    /// platform whose flavor can build it.
     fn statements(&self, _name: &str, config: &Config) -> Vec<BuildStatement> {
-        match self.kind {
-            AppKind::Rust => rust_app_statements(self, config),
-            AppKind::Container => Vec::new(),
+        let mut statements: Vec<BuildStatement> = self
+            .host_tools
+            .iter()
+            .map(|(name, binary)| {
+                let tree = paths::host_tool_tree(&self.name, name);
+                container_tree(config, self, name, None, &tree, binary, &[])
+            })
+            .collect();
+
+        for platform in config.platforms.values() {
+            let image = &platform.image;
+            let flavor = &config.flavors[&image.flavor];
+            let payload = match self.kind {
+                AppKind::Rust => {
+                    let binary = paths::rust_app_path(&self.name, &image.flavor);
+                    statements.push(rust_binary(config, self, &image.flavor, flavor, &binary));
+                    Payload::Binary(binary)
+                }
+                AppKind::Container => {
+                    let Some(container) = &flavor.container else {
+                        continue;
+                    };
+                    if !self.dockerfile(&container.mode).is_file() {
+                        continue;
+                    }
+                    let dir = paths::tree_path(&self.name, container);
+                    let binary = self
+                        .binary
+                        .as_deref()
+                        .expect("container apps have a binary");
+                    statements.push(container_tree(
+                        config,
+                        self,
+                        &container.mode,
+                        container.libhermit.as_deref(),
+                        &dir,
+                        binary,
+                        &self.extra_files,
+                    ));
+                    Payload::Tree {
+                        binary: dir.join(binary),
+                        dir,
+                    }
+                }
+            };
+
+            let image_path = paths::image_path(self, image, flavor);
+            match image.kind {
+                ImageKind::Elf => {}
+                ImageKind::UbuntuQcow2 => {
+                    statements.push(ubuntu_qcow2(config, self, image, &image_path, &payload))
+                }
+                ImageKind::UbuntuRaw => {
+                    let qcow2 = image_path.with_extension("qcow2");
+                    statements.push(ubuntu_qcow2(config, self, image, &qcow2, &payload));
+                    statements.push(BuildStatement {
+                        rule: "ubuntu-raw",
+                        outputs: vec![image_path.clone()],
+                        inputs: vec![qcow2],
+                        ..Default::default()
+                    });
+                }
+                ImageKind::MinimalInitrd => {
+                    statements.push(initrd(config, self, image, &image_path, payload))
+                }
+            }
+
+            for artifact in platform.artifacts.values() {
+                if let ArtifactArg::Hash(hash) = artifact {
+                    statements.push(hash_file(config, hash, &image_path));
+                }
+            }
         }
+        statements
     }
 }
 
-/// The binary, guest images and image hashes of a rust app for every platform.
-fn rust_app_statements(app: &App, config: &Config) -> Vec<BuildStatement> {
-    let mut statements = Vec::new();
-    for platform in config.platforms.values() {
-        let image = &platform.image;
-        let flavor = &config.flavors[&image.flavor];
-        let binary = paths::rust_app_path(&app.name, &image.flavor);
-        statements.push(rust_binary(config, app, &image.flavor, flavor, &binary));
+/// What an app is built into for a flavor; guest images are built from it.
+enum Payload {
+    /// A rust app's binary.
+    Binary(PathBuf),
+    /// A container app's tree. Its main `binary` is the tree's ninja output.
+    Tree { dir: PathBuf, binary: PathBuf },
+}
 
-        let image_path = paths::image_path(app, image, flavor);
-        match image.kind {
-            ImageKind::Elf => {}
-            ImageKind::UbuntuQcow2 => {
-                statements.push(ubuntu_qcow2(config, app, image, &image_path, &binary))
-            }
-            ImageKind::UbuntuRaw => {
-                let qcow2 = image_path.with_extension("qcow2");
-                statements.push(ubuntu_qcow2(config, app, image, &qcow2, &binary));
-                statements.push(BuildStatement {
-                    rule: "ubuntu-raw",
-                    outputs: vec![image_path.clone()],
-                    inputs: vec![qcow2],
-                    ..Default::default()
-                });
-            }
-            ImageKind::MinimalInitrd => statements.push(BuildStatement {
-                rule: "rust-initrd",
-                outputs: vec![image_path.clone()],
-                inputs: vec![binary],
-                ..Default::default()
-            }),
-        }
-
-        for artifact in platform.artifacts.values() {
-            if let ArtifactArg::Hash(hash) = artifact {
-                statements.push(hash_file(config, hash, &image_path));
-            }
+impl Payload {
+    fn output(&self) -> &Path {
+        match self {
+            Payload::Binary(binary) | Payload::Tree { binary, .. } => binary,
         }
     }
-    statements
 }
 
 /// Build statement for `out`, a rust app's binary for a flavor.
@@ -412,13 +460,89 @@ fn rust_binary(
     }
 }
 
-/// Build statement for `out`, an ubuntu qcow2 image with `binary` and the image's service.
+/// Build statement for `out`, a container app's `tree` built from `<name>.dockerfile`,
+/// with `LIBHERMIT` for a libhermit variant and `extra_files` copied in. `binary` is
+/// relative to the tree.
+fn container_tree(
+    config: &Config,
+    app: &App,
+    name: &str,
+    libhermit: Option<&str>,
+    tree: &Path,
+    binary: &str,
+    extra_files: &[String],
+) -> BuildStatement {
+    let context = app.dir.strip_prefix(&config.root).unwrap_or(&app.dir);
+    let dockerfile = context.join(format!("{name}.dockerfile"));
+    let mut inputs = Vec::new();
+
+    let mut flags = String::new();
+    let mut prepare = String::new();
+    if let Some(variant) = libhermit {
+        let lib = artifact(config, &format!("libhermit.{variant}"));
+        let file = format!("libhermit-{variant}.a");
+        flags = format!("--build-arg LIBHERMIT={file}");
+        prepare = format!("cp {} {} &&", display(&lib), display(&context.join(&file)));
+        inputs.push(lib);
+    }
+    let mut extra = String::new();
+    let out = tree.join(binary);
+    for file in extra_files {
+        let source = context.join(file);
+        write!(
+            extra,
+            " && (cmp -s {} {} || (cp {} {} && touch {}))",
+            display(&source),
+            display(&tree.join(file)),
+            display(&source),
+            display(tree),
+            display(&out),
+        )
+        .unwrap();
+        inputs.push(source);
+    }
+
+    let machine = &config.machine;
+    let runtime = match machine.sudo {
+        true => format!("sudo {}", machine.container_runtime),
+        false => machine.container_runtime.clone(),
+    };
+    let tag = format!(
+        "hyperbench-{}-{}",
+        app.name,
+        tree.file_name().unwrap().to_string_lossy()
+    );
+    let root = app
+        .guest_mount
+        .as_deref()
+        .expect("container apps have a guest-mount");
+    BuildStatement {
+        rule: "container",
+        outputs: vec![out],
+        inputs,
+        implicit: vec![PathBuf::from(FORCE)],
+        vars: vec![
+            ("runtime", runtime),
+            ("dockerfile", display(&dockerfile)),
+            ("context", display(context)),
+            ("tag", tag),
+            ("flags", flags),
+            ("root", root.to_string()),
+            ("tree", display(tree)),
+            ("prepare", prepare),
+            ("extra", extra),
+        ],
+    }
+}
+
+/// Build statement for `out`, an ubuntu qcow2 image with the payload and the image's
+/// service installed.
 fn ubuntu_qcow2(
     config: &Config,
     app: &App,
     image: &Image,
     out: &Path,
-    binary: &Path,
+    payload: &Payload,
 ) -> BuildStatement {
     let base = artifact(config, UBUNTU_BASE);
     let service = image
@@ -426,18 +550,73 @@ fn ubuntu_qcow2(
         .as_deref()
         .expect("ubuntu images have a service");
     let service = app.bench_dir.join(service);
+    let args = match payload {
+        Payload::Binary(binary) => format!("{} {}", display(binary), display(&service)),
+        Payload::Tree { dir, .. } => format!(
+            "{} {} {}",
+            display(&service),
+            display(dir),
+            app.guest_mount
+                .as_deref()
+                .expect("container apps have a guest-mount")
+        ),
+    };
     let sudo = if config.machine.sudo { "sudo" } else { "" };
     BuildStatement {
         rule: "ubuntu-qcow2",
         outputs: vec![out.to_path_buf()],
-        inputs: vec![binary.to_path_buf()],
+        inputs: vec![payload.output().to_path_buf()],
         vars: vec![
             ("base", display(&base)),
-            ("binary", display(binary)),
-            ("service", display(&service)),
+            ("args", args),
             ("sudo", sudo.to_string()),
         ],
         implicit: vec![base, service, PathBuf::from(VIRT_CUSTOMIZE)],
+    }
+}
+
+/// Build statement for `out`, a minimal-Linux initramfs. A rust app's binary is the
+/// init process; a container app's tree is started by the image's init shim.
+fn initrd(
+    config: &Config,
+    app: &App,
+    image: &Image,
+    out: &Path,
+    payload: Payload,
+) -> BuildStatement {
+    match payload {
+        Payload::Binary(binary) => BuildStatement {
+            rule: "rust-initrd",
+            outputs: vec![out.to_path_buf()],
+            inputs: vec![binary],
+            ..Default::default()
+        },
+        Payload::Tree { dir, binary } => {
+            let shim = image
+                .init_shim
+                .as_deref()
+                .expect("minimal-initrd images have an init-shim");
+            let shim = artifact(config, shim);
+            let mount = app
+                .guest_mount
+                .as_deref()
+                .expect("container apps have a guest-mount");
+            BuildStatement {
+                rule: "app-folder-initrd",
+                outputs: vec![out.to_path_buf()],
+                inputs: vec![binary],
+                vars: vec![
+                    ("shim", display(&shim)),
+                    ("tree", display(&dir)),
+                    ("mount", mount.to_string()),
+                ],
+                implicit: vec![
+                    shim,
+                    PathBuf::from(APP_FOLDER_INITRD),
+                    PathBuf::from(STAGE_APP_FOLDER),
+                ],
+            }
+        }
     }
 }
 

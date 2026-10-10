@@ -26,10 +26,12 @@ pub struct Invocation {
     pub run_prefix: Vec<String>,
     /// Command executed after the run.
     pub post_run: Vec<String>,
+    /// Binaries the benchmark runs on the host.
+    pub host_tools: Vec<PathBuf>,
 }
 
 impl Invocation {
-    /// Paths the run reads, i.e. everything that has to be built before it.
+    /// Files that have to be built before the run.
     pub fn artifacts(&self) -> Vec<&Path> {
         let args = &self.args;
         [
@@ -40,12 +42,12 @@ impl Invocation {
             &args.kernel,
             &args.initramfs,
             &args.hypervisor_bin,
-            &args.app_folder_host,
             &args.kernel_hash,
             &args.initrd_hash,
         ]
         .into_iter()
         .flatten()
+        .chain(&self.host_tools)
         .map(PathBuf::as_path)
         .collect()
     }
@@ -132,6 +134,11 @@ impl Entry<'_> {
             timeout: benchmark.timeout,
             run_prefix: benchmark.run_prefix.clone(),
             post_run,
+            host_tools: app
+                .host_tools
+                .iter()
+                .map(|(name, binary)| paths::host_tool_tree(&app.name, name).join(binary))
+                .collect(),
         })
     }
 }
@@ -267,6 +274,7 @@ pub fn build<'a>(config: &'a Config, capabilities: &HashSet<MachineCapability>) 
         for (platform_id, platform) in &config.platforms {
             let tokens = config.tokens(benchmark_name, platform_id);
             let flavor = &platform.image.flavor;
+            let container_mode = config.flavors[flavor].container.as_ref().map(|c| &c.mode);
             let missing_capability = app.needs.iter().find(|n| !platform.provides.contains(n));
             let exclude = benchmark
                 .exclude
@@ -274,20 +282,21 @@ pub fn build<'a>(config: &'a Config, capabilities: &HashSet<MachineCapability>) 
                 .find(|e| e.filter.iter().all(|k| tokens.contains(&k.as_str())));
             let unavailable = platform.requires.iter().find(|r| !capabilities.contains(r));
 
-            let status =
-                if app.kind == AppKind::Container && config.flavors[flavor].container.is_none() {
-                    Status::Unsupported(format!("flavor `{flavor}` can't build container apps"))
-                } else if let Some(capability) = missing_capability {
-                    Status::Unsupported(format!("platform doesn't provide {capability}"))
-                } else if let Some(exclude) = exclude {
-                    Status::Excluded(&exclude.reason)
-                } else if let Some(&capability) = unavailable {
-                    Status::Unavailable(capability)
-                } else if !platform.default {
-                    Status::OptIn
-                } else {
-                    Status::Runnable
-                };
+            let status = if app.kind == AppKind::Container
+                && !container_mode.is_some_and(|mode| app.dockerfile(mode).is_file())
+            {
+                Status::Unsupported(format!("no container for flavor `{flavor}`"))
+            } else if let Some(capability) = missing_capability {
+                Status::Unsupported(format!("platform doesn't provide {capability}"))
+            } else if let Some(exclude) = exclude {
+                Status::Excluded(&exclude.reason)
+            } else if let Some(&capability) = unavailable {
+                Status::Unavailable(capability)
+            } else if !platform.default {
+                Status::OptIn
+            } else {
+                Status::Runnable
+            };
 
             entries.push(Entry {
                 id: format!("{benchmark_name}@{platform_id}"),

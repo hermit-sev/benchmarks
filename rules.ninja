@@ -80,10 +80,29 @@ rule rust-app
   pool = cargo
   description = cargo $out
 
-# Ubuntu cloud image with the benchmark binary and its systemd unit installed.
-# Variables: base (cloud image), binary, service, sudo (`sudo` or empty).
+# Container apps: builds the image from $dockerfile and extracts its /$root into the
+# tree. Always runs (FORCE), as only the container runtime's layer cache knows whether
+# the build context changed. The tree is extracted again only if the image ID changed
+# (or the tree is missing), so the output keeps its mtime otherwise (restat).
+# The build log goes to $tree.log and is only printed if the build fails.
+# The output is the tree's main binary; `test -e` catches failed extractions (the pipe
+# hides them), and touch updates its mtime, as tar keeps the image's.
+# Variables: runtime (container runtime, maybe with sudo), dockerfile, context (app
+# dir), tag, flags (`--build-arg ...` or empty), root, tree,
+# prepare (`cp <libhermit> <context> &&` or empty, as the build only sees its context),
+# extra (` && (cmp -s <file> <tree>/<name> || (cp <file> <tree> && touch $out))` per
+# extra file).
+rule container
+  command = $prepare ($runtime build --iidfile $tree.iid.new -f $dockerfile -t $tag $flags $context > $tree.log 2>&1 || (cat $tree.log && false)) && if cmp -s $tree.iid.new $tree.iid && test -e $out; then :; else rm -rf $tree && mkdir -p $tree && $runtime run --rm --entrypoint tar $tag -C /$root -cf - . | tar -C $tree -xf - && test -e $out && touch $out; fi && mv -f $tree.iid.new $tree.iid$extra
+  restat = 1
+  pool = heavy
+  description = container $out
+
+# Ubuntu cloud image with the benchmark and its systemd unit installed.
+# Variables: base (cloud image), args (virt-customize.sh args after the image),
+# sudo (`sudo` or empty).
 rule ubuntu-qcow2
-  command = cp $base $out.tmp && $sudo scripts/virt-customize.sh $out.tmp $binary $service && mv -f $out.tmp $out
+  command = cp $base $out.tmp && $sudo scripts/virt-customize.sh $out.tmp $args && mv -f $out.tmp $out
   description = image $out
 # Raw copy of a qcow2 image, as firecracker can't read qcow2.
 rule ubuntu-raw
@@ -92,6 +111,11 @@ rule ubuntu-raw
 # Gzipped cpio initramfs with the binary as /init.
 rule rust-initrd
   command = stage=$$(mktemp -d) && cp $in $$stage/init && (cd $$stage && echo init | cpio --quiet -H newc -o) | gzip -9 -n > $out && rm -rf $$stage
+  description = image $out
+# Initramfs with the init shim and a container app's tree mounted at /$mount.
+# Variables: shim, tree, mount.
+rule app-folder-initrd
+  command = bash scripts/build-app-folder-minimal-initrd.sh $shim $tree $out $mount
   description = image $out
 
 # Hand-written recipes from the `custom` section, placeholders already substituted.
