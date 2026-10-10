@@ -47,6 +47,7 @@ fn pin_process_to_host_cpus() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    cli.set_globals();
 
     match cli.command {
         Command::List(args) => {

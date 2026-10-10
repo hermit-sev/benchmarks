@@ -128,7 +128,7 @@ impl ValueFormatter for MemoryFormatter {
 }
 
 fn test_run_enabled() -> bool {
-    env::var_os("TEST_RUN").is_some_and(|v| !v.is_empty())
+    crate::cli::smoke()
 }
 
 fn color_enabled() -> bool {
@@ -139,10 +139,10 @@ const TEST_RUN_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn log_test_run(name: &str, detail: &str, ok: bool) {
     match (ok, color_enabled()) {
-        (true, true) => println!("TEST_RUN {name}: \x1b[1;32mSuccess ({detail})\x1b[0m"),
-        (true, false) => println!("TEST_RUN {name}: Success ({detail})"),
-        (false, true) => eprintln!("TEST_RUN {name}: \x1b[1;31mFailure: {detail}\x1b[0m"),
-        (false, false) => eprintln!("TEST_RUN {name}: Failure: {detail}"),
+        (true, true) => println!("smoke test {name}: \x1b[1;32mSuccess ({detail})\x1b[0m"),
+        (true, false) => println!("smoke test {name}: Success ({detail})"),
+        (false, true) => eprintln!("smoke test {name}: \x1b[1;31mFailure: {detail}\x1b[0m"),
+        (false, false) => eprintln!("smoke test {name}: Failure: {detail}"),
     }
 }
 

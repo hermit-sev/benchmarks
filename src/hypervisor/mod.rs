@@ -204,9 +204,9 @@ pub enum VmProcess {
     Thread(JoinHandle<Result<VmOutput, anyhow::Error>>),
 }
 
-/// when env `OUTPUT=1`: mirror hypervisor output to stdout/stderr
+/// With `--verbose`: mirror hypervisor output to stdout/stderr
 pub(crate) fn output_enabled() -> bool {
-    std::env::var_os("OUTPUT").is_some_and(|v| v == "1")
+    crate::cli::verbose()
 }
 
 /// Stderr for hypervisors that are noisy during normal operation.

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{bail, Result};
 
@@ -14,6 +15,35 @@ pub use crate::benchmarks::BenchmarkKind;
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
+
+    /// Show container build and hypervisor output
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+
+    /// Run each benchmark once with a short timeout, to check that it works
+    #[arg(long, global = true)]
+    pub smoke: bool,
+}
+
+static VERBOSE: AtomicBool = AtomicBool::new(false);
+static SMOKE: AtomicBool = AtomicBool::new(false);
+
+impl Cli {
+    /// Makes the global flags available through [`verbose`] and [`smoke`].
+    pub fn set_globals(&self) {
+        VERBOSE.store(self.verbose, Ordering::Relaxed);
+        SMOKE.store(self.smoke, Ordering::Relaxed);
+    }
+}
+
+/// `--verbose` is set.
+pub fn verbose() -> bool {
+    VERBOSE.load(Ordering::Relaxed)
+}
+
+/// `--smoke` is set.
+pub fn smoke() -> bool {
+    SMOKE.load(Ordering::Relaxed)
 }
 
 #[derive(Subcommand)]

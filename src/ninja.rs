@@ -10,6 +10,7 @@ use std::thread;
 use anyhow::{ensure, Context, Result};
 use indexmap::IndexMap;
 
+use crate::cli;
 use crate::config::paths;
 use crate::config::{
     App, AppKind, ArtifactArg, Config, Crate, Custom, Download, Flavor, HashOf, HashTool, Image,
@@ -516,22 +517,30 @@ fn container_tree(
         .guest_mount
         .as_deref()
         .expect("container apps have a guest-mount");
+    let mut vars = vec![
+        ("runtime", runtime),
+        ("dockerfile", display(&dockerfile)),
+        ("context", display(context)),
+        ("tag", tag),
+        ("flags", flags),
+        ("root", root.to_string()),
+        ("tree", display(tree)),
+        ("prepare", prepare),
+        ("extra", extra),
+    ];
+    if cli::verbose() {
+        vars.push(("quiet", String::new()));
+        vars.push(("pool", "console".to_string()));
+    } else {
+        let log = display(tree) + ".log";
+        vars.push(("quiet", format!(" > {log} 2>&1 || (cat {log} && false)")));
+    }
     BuildStatement {
         rule: "container",
         outputs: vec![out],
         inputs,
         implicit: vec![PathBuf::from(FORCE)],
-        vars: vec![
-            ("runtime", runtime),
-            ("dockerfile", display(&dockerfile)),
-            ("context", display(context)),
-            ("tag", tag),
-            ("flags", flags),
-            ("root", root.to_string()),
-            ("tree", display(tree)),
-            ("prepare", prepare),
-            ("extra", extra),
-        ],
+        vars,
     }
 }
 

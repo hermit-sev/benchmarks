@@ -84,16 +84,17 @@ rule rust-app
 # tree. Always runs (FORCE), as only the container runtime's layer cache knows whether
 # the build context changed. The tree is extracted again only if the image ID changed
 # (or the tree is missing), so the output keeps its mtime otherwise (restat).
-# The build log goes to $tree.log and is only printed if the build fails.
 # The output is the tree's main binary; `test -e` catches failed extractions (the pipe
 # hides them), and touch updates its mtime, as tar keeps the image's.
 # Variables: runtime (container runtime, maybe with sudo), dockerfile, context (app
 # dir), tag, flags (`--build-arg ...` or empty), root, tree,
+# quiet (redirects the build log to a file that is only printed if the build fails;
+# empty with --verbose, whose build statements use the console pool instead),
 # prepare (`cp <libhermit> <context> &&` or empty, as the build only sees its context),
 # extra (` && (cmp -s <file> <tree>/<name> || (cp <file> <tree> && touch $out))` per
 # extra file).
 rule container
-  command = $prepare ($runtime build --iidfile $tree.iid.new -f $dockerfile -t $tag $flags $context > $tree.log 2>&1 || (cat $tree.log && false)) && if cmp -s $tree.iid.new $tree.iid && test -e $out; then :; else rm -rf $tree && mkdir -p $tree && $runtime run --rm --entrypoint tar $tag -C /$root -cf - . | tar -C $tree -xf - && test -e $out && touch $out; fi && mv -f $tree.iid.new $tree.iid$extra
+  command = $prepare ($runtime build --iidfile $tree.iid.new -f $dockerfile -t $tag $flags $context$quiet) && if cmp -s $tree.iid.new $tree.iid && test -e $out; then :; else rm -rf $tree && mkdir -p $tree && $runtime run --rm --entrypoint tar $tag -C /$root -cf - . | tar -C $tree -xf - && test -e $out && touch $out; fi && mv -f $tree.iid.new $tree.iid$extra
   restat = 1
   pool = heavy
   description = container $out

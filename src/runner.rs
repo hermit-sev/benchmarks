@@ -11,6 +11,7 @@ use std::{env, thread};
 
 use anyhow::{anyhow, bail, Context, Result};
 
+use crate::cli;
 use crate::config::Config;
 use crate::matrix::{Entry, Invocation};
 
@@ -91,6 +92,8 @@ fn run_one(config: &Config, exe: &Path, id: &str, invocation: &Invocation) -> Ou
     // Guests must not touch the terminal: as a background process group they'd be stopped.
     command
         .args(["exec", id])
+        .args(cli::verbose().then_some("--verbose"))
+        .args(cli::smoke().then_some("--smoke"))
         .current_dir(&config.root)
         .stdin(Stdio::null())
         .process_group(0);
