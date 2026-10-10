@@ -1,0 +1,16 @@
+app:
+  name: hello
+  kind: rust
+
+benchmarks:
+  - name: hello
+    iterations: 25
+    timeout: 1200
+    params:
+      memory-mib: [128, 256, 512, 1024, 2048, 4096]
+
+  - name: scaling
+    iterations: 25
+    timeout: 1200
+    params:
+      concurrency: [1, 10, 100, 1000]

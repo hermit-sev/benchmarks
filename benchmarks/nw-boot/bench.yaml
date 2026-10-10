@@ -1,0 +1,14 @@
+app:
+  name: nw-boot
+  kind: rust
+  extra-features:
+    linux.musl-fc: [minimal_linux]
+    linux.musl-qemu: [minimal_linux]
+
+benchmarks:
+  - name: nw-boot
+    iterations: 25
+    timeout: 1200
+    network: true
+    params:
+      memory-mib: [128, 256, 512, 1024, 2048, 4096]

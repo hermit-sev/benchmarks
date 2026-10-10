@@ -1,0 +1,18 @@
+app:
+  name: python
+  kind: container
+  dir: ../numpy
+  inputs: [build.sh, "*.dockerfile"]
+  binary: bin/python3.11
+  guest-mount: python-root
+  needs: [app-folder]
+  extra-files: [bench.py]
+  links:
+    x86_64-hermit-loader-x86_64: download.hermit-loader
+
+benchmarks:
+  - name: python
+    iterations: 25
+    timeout: 600
+    exclude:
+      - {filter: [sev], reason: "not in the Makefile matrix, untested"}

@@ -1,0 +1,17 @@
+app:
+  name: network
+  kind: rust
+  extra-features:
+    linux.musl-fc: [minimal_linux]
+    linux.musl-qemu: [minimal_linux]
+
+benchmarks:
+  - name: network-send
+    iterations: 25
+    timeout: 300
+    network: true
+
+  - name: network-receive
+    iterations: 25
+    timeout: 300
+    network: true

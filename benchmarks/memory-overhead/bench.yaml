@@ -1,0 +1,11 @@
+app:
+  name: memory-overhead
+  kind: rust
+
+benchmarks:
+  - name: memory-overhead
+    iterations: 25
+    timeout: 900
+    run-prefix: [systemd-run, --user, --scope, -p, MemoryAccounting=yes, --quiet, --]
+    params:
+      concurrency: [1, 10, 100]

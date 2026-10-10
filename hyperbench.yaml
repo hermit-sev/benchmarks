@@ -1,0 +1,257 @@
+# Global hyperbench configuration. Machine-specific settings live in machine.yaml.
+#
+# Artifacts are referenced as `<section>.<name>[.<output>]`, e.g. `download.firecracker`,
+# `crate.uhyve`, `linux-kernel.sev.bzimage`, `custom.gramine-tdx`.
+# Placeholders: {app}, {flavor}, {image}, {run-id}, {out-dir}.
+
+downloads:
+  firecracker:        {url: "https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.3/firecracker", exec: true}
+  kernel-hasher:      {url: "https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.28/kernel-hasher", exec: true}
+  snp-fw:             {url: "https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw.bin"}
+  snp-fw-directboot:  {url: "https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw-directboot.bin"}
+  hermit-loader:      {url: "https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64"}
+  ubuntu-base:        {url: "https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img"}
+  ubuntu-vmlinuz:     {url: "https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-vmlinuz-generic"}
+  ubuntu-initramfs:   {url: "https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-initrd-generic"}
+  linux-src:          {url: "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz", extract: true}
+
+toolchains:
+  rust-std-hermit:
+    url: "https://github.com/hermit-os/rust-std-hermit/releases/download/1.92.0/rust-std-1.92.0-x86_64-unknown-hermit.tar.gz"
+    install: ./install.sh
+  rust-musl:
+    rustup-target: x86_64-unknown-linux-musl
+    toolchain: 1.92.0
+
+# Rust crates that are not apps.
+crates:
+  uhyve:
+    path: uhyve
+    bin: uhyve
+  init-shim-fc:
+    path: linux/minimal-linux-init-shim
+    bin: minimal-linux-init-shim
+    target: x86_64-unknown-linux-musl
+    features: [application-shutdown, minimal_linux, firecracker]
+    requires: [toolchain.rust-musl]
+  init-shim-qemu:
+    path: linux/minimal-linux-init-shim
+    bin: minimal-linux-init-shim
+    target: x86_64-unknown-linux-musl
+    features: [application-shutdown, minimal_linux, qemu-microvm]
+    requires: [toolchain.rust-musl]
+
+# Built from download.linux-src: kvm_guest.config + merge_config.sh <configs> + olddefconfig.
+# Outputs: bzimage (arch/x86/boot/bzImage), vmlinux.
+linux-kernels:
+  microvm:
+    configs: [linux/linux-kernel-config/microvm.config]
+    outputs: [bzimage, vmlinux]
+  sev:
+    configs: [linux/linux-kernel-config/microvm.config, linux/linux-kernel-config/sev.config]
+    outputs: [bzimage, vmlinux]
+  pvh:
+    configs: [linux/linux-kernel-config/pvh.config]
+    outputs: [vmlinux]
+
+# Built with `cargo xtask build --arch x86_64 --release --no-default-features` in hermit-rs/kernel.
+# Default features without dhcpv4, so the guest uses the static IP.
+libhermit:
+  uhyve:
+    features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
+               virtio-fs, virtio-net, virtio-vsock]
+  sev-uhyve:
+    features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
+               virtio-fs, virtio-net, virtio-vsock, amd-sev]
+
+# Artifacts with a hand-written recipe.
+custom:
+  gramine-tdx:
+    inputs: [gramine-tdx/Dockerfile]
+    output: gramine-tdx
+    command: >-
+      docker build gramine-tdx/ --output {output} --build-arg output={output}
+      && sed -i -e 's#/output/lib/x86_64-linux-gnu/gramine/tdx/#{output}/td-shim/#' {output}/bin/gramine-tdx
+  ubuntu-vmlinux:
+    inputs: [download.ubuntu-vmlinuz, scripts/extract-vmlinux]
+    output: vmlinux
+    command: scripts/extract-vmlinux {download.ubuntu-vmlinuz} > {output}
+
+# How an app is compiled for a guest. Flavor ID: <guest>.<key>
+# Group values are defaults; a flavor's own value replaces them (no merging).
+#   target/features/rustc-args: rust apps (`cargo rustc` when rustc-args is set)
+#   container-args/libhermit:   container apps (build.sh args); without container-args
+#                               the flavor doesn't support container apps.
+#                               Identical settings share one tree.
+flavors:
+  hermit:
+    target: x86_64-unknown-hermit
+    requires: [toolchain.rust-std-hermit]
+    flavors:
+      uhyve:
+        features: [uhyve]
+        container-args: [--hermit]
+        libhermit: uhyve
+      uhyve-sev:
+        features: [uhyve, hermit/amd-sev]
+        container-args: [--hermit]
+        libhermit: sev-uhyve
+      snapshot:
+        features: [snapshot]
+        container-args: [--hermit, --snapshot]
+        libhermit: uhyve
+      # MMIO virtio (qemu-microvm, firecracker); do not enable pci-network here.
+      pvh:
+        features: [hermit/pvh]
+        rustc-args: [-Crelocation-model=static]
+      severifast:
+        features: [hermit/linux-boot, hermit/amd-sev]
+  linux:
+    flavors:
+      gnu:
+        container-args: [--linux]
+      musl-fc:
+        target: x86_64-unknown-linux-musl
+        requires: [toolchain.rust-musl]
+        features: [application-shutdown, helpers/firecracker]
+        container-args: [--linux]
+      musl-qemu:
+        target: x86_64-unknown-linux-musl
+        requires: [toolchain.rust-musl]
+        features: [application-shutdown, helpers/qemu-microvm]
+        container-args: [--linux]
+
+# Platforms grouped by hypervisor. Platform ID: <hypervisor>.<key>, key = <guest>[.<variant>].
+#
+# Hypervisor:
+#   bin:              artifact passed as --hypervisor-bin
+#   post-run:         command run after each of its platforms
+# Platform:
+#   harness-platform: value for the harness' --platform
+#   image:            kind (elf | ubuntu-qcow2 | ubuntu-raw | minimal-initrd), flavor,
+#                     and the harness flag it is passed as
+#   artifacts:        harness flag -> artifact; `{hash: <tool>, of: <artifact>}` for hash files
+#   provides:         capabilities apps/benchmarks can need (app-folder)
+#   requires:         machine capabilities (sev-snp, tdx)
+#   default: false    only run when selected explicitly
+hypervisors:
+  uhyve:
+    bin: crate.uhyve
+    platforms:
+      hermit:
+        harness-platform: uhyve-hermit
+        image: {kind: elf, flavor: hermit.uhyve, arg: hermit-image}
+        provides: [app-folder]
+
+      hermit.sev:
+        harness-platform: uhyve-hermit
+        image: {kind: elf, flavor: hermit.uhyve-sev, arg: hermit-image}
+        provides: [app-folder]
+        requires: [sev-snp]
+        args: [--sev]
+
+      hermit.snapshot:
+        harness-platform: uhyve-snapshot-hermit
+        image: {kind: elf, flavor: hermit.snapshot, arg: hermit-image}
+        provides: [app-folder]
+        default: false
+
+  qemu:                                     # qemu-system-x86_64 from PATH
+    platforms:
+      hermit:
+        harness-platform: qemu-hermit
+        image: {kind: elf, flavor: hermit.uhyve, arg: hermit-image}
+        artifacts:
+          loader: download.hermit-loader
+        provides: [app-folder]
+
+      linux-ubuntu:
+        harness-platform: qemu-disk-linux
+        image: {kind: ubuntu-qcow2, flavor: linux.gnu, service: benchmark.service, arg: disk}
+        artifacts:
+          kernel: download.ubuntu-vmlinuz
+          initramfs: download.ubuntu-initramfs
+        provides: [app-folder]
+        min-memory-mib: 256                 # distro kernel + initramfs OOM below this
+
+  qemu-microvm:                             # qemu-system-x86_64 -M microvm
+    platforms:
+      hermit:
+        harness-platform: qemu-microvm-hermit
+        image: {kind: elf, flavor: hermit.pvh, arg: hermit-image}
+
+      linux-minimal:
+        harness-platform: qemu-microvm-minimal-linux
+        image: {kind: minimal-initrd, flavor: linux.musl-qemu, init-shim: crate.init-shim-qemu, arg: initramfs}
+        artifacts:
+          kernel: linux-kernel.microvm.bzimage
+        provides: [app-folder]
+
+  firecracker:
+    bin: download.firecracker
+    post-run: [scripts/kill-leftover.sh, firecracker, "{run-id}", "{out-dir}/leftover-processes.log"]
+    platforms:
+      hermit:
+        harness-platform: firecracker-hermit
+        image: {kind: elf, flavor: hermit.pvh, arg: hermit-image}
+
+      hermit.sev:
+        harness-platform: firecracker-hermit-sev
+        tags: [severifast]
+        image: {kind: elf, flavor: hermit.severifast, arg: hermit-image}
+        artifacts:
+          kernel-hash: {hash: kernel-hasher, of: "{image}"}
+          loader: download.snp-fw-directboot
+        requires: [sev-snp]
+        args: [--sev]
+
+      linux-ubuntu:
+        harness-platform: firecracker-linux-ubuntu
+        image: {kind: ubuntu-raw, flavor: linux.gnu, service: benchmark-firecracker.service, arg: disk}
+        artifacts:
+          kernel: custom.ubuntu-vmlinux
+          initramfs: download.ubuntu-initramfs
+        provides: [app-folder]
+        min-memory-mib: 256
+
+      linux-minimal:
+        harness-platform: firecracker-linux-minimal
+        image: {kind: minimal-initrd, flavor: linux.musl-fc, init-shim: crate.init-shim-fc, arg: initramfs}
+        artifacts:
+          kernel: linux-kernel.pvh.vmlinux
+        provides: [app-folder]
+
+      linux-minimal.sev-bzimage:
+        harness-platform: firecracker-linux-minimal-severifast-bzimage
+        tags: [sev, severifast]
+        image: {kind: minimal-initrd, flavor: linux.musl-fc, init-shim: crate.init-shim-fc, arg: initramfs}
+        artifacts:
+          kernel: linux-kernel.sev.bzimage
+          kernel-hash: {hash: kernel-hasher, of: linux-kernel.sev.bzimage}
+          initrd-hash: {hash: sha256-raw, of: "{image}"}
+          loader: download.snp-fw
+        provides: [app-folder]
+        requires: [sev-snp]
+        args: [--sev]
+
+      linux-minimal.sev-directboot:
+        harness-platform: firecracker-linux-minimal-severifast-directboot
+        tags: [sev, severifast]
+        image: {kind: minimal-initrd, flavor: linux.musl-fc, init-shim: crate.init-shim-fc, arg: initramfs}
+        artifacts:
+          kernel: linux-kernel.sev.vmlinux
+          kernel-hash: {hash: kernel-hasher, of: linux-kernel.sev.vmlinux}
+          initrd-hash: {hash: sha256-raw, of: "{image}"}
+          loader: download.snp-fw-directboot
+        provides: [app-folder]
+        requires: [sev-snp]
+        args: [--sev]
+
+  gramine:
+    platforms:
+      linux.tdx:
+        harness-platform: gramine-tdx
+        image: {kind: elf, flavor: linux.gnu, arg: gramine-executable}
+        artifacts:
+          loader: custom.gramine-tdx
+        requires: [tdx]

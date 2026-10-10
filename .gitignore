@@ -7,3 +7,4 @@ firecracker
 firecracker-tools
 .rust-std-hermit-*installed
 hermit-loader
+/machine.yaml

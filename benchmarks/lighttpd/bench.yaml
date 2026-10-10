@@ -1,0 +1,28 @@
+app:
+  name: lighttpd
+  kind: container
+  inputs: [build.sh, lighttpd.conf, "*.cmake", "*.dockerfile", "*.html"]
+  binary: bin/lighttpd
+  guest-mount: lighttpd-root
+  needs: [app-folder]
+
+benchmarks:
+  - name: lighttpd-100
+    iterations: 1
+    timeout: 150
+    network: true
+    params:
+      concurrency: [1, 2, 4, 8]
+    exclude:
+      - {filter: [sev], reason: "not in the Makefile matrix, untested"}
+      - {filter: [snapshot], reason: "build.sh has no --snapshot"}
+
+  - name: lighttpd-10k
+    iterations: 1
+    timeout: 150
+    network: true
+    params:
+      concurrency: [1, 2, 4, 8]
+    exclude:
+      - {filter: [sev], reason: "not in the Makefile matrix, untested"}
+      - {filter: [snapshot], reason: "build.sh has no --snapshot"}
