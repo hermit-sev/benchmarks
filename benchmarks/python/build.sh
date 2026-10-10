@@ -82,11 +82,11 @@ if $USE_HERMIT; then
 		IMAGE=hermit-python-numpy
 		PYTHON_VARIANT=hermit
 	fi
-	DOCKERFILE=numpy-hermit-arch.dockerfile
+	DOCKERFILE=python-hermit-arch.dockerfile
 	TARGET=hermit_python_numpy
 	build_args=(--build-arg "LIBHERMIT=${LIBHERMIT}" --build-arg "PYTHON_VARIANT=${PYTHON_VARIANT}")
 else
-	DOCKERFILE=numpy-linux.dockerfile
+	DOCKERFILE=python-linux.dockerfile
 	IMAGE=linux-python-numpy
 	TARGET=python_numpy
 	build_args=()
