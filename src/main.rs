@@ -143,6 +143,7 @@ fn build_artifacts(config: &Config, entries: &[Entry]) -> anyhow::Result<()> {
         .map(|e| e.invocation(config))
         .collect::<anyhow::Result<Vec<_>>>()?;
     let targets: Vec<_> = invocations.iter().flat_map(|i| i.artifacts()).collect();
+    println!("Building benchmark binaries:");
     Ninja::generate(config).build(config, &targets)
 }
 
