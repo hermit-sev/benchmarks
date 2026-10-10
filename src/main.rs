@@ -1,5 +1,7 @@
 mod benchmarks;
 mod cli;
+#[allow(dead_code)]
+mod config;
 mod criterion_runner;
 mod hypervisor;
 mod result;

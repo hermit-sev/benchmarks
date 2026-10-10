@@ -18,3 +18,5 @@ tempfile = "3"
 thiserror = "2"
 uhyvelib = { package = "uhyve", path = "uhyve" }
 csv = "1.4.0"
+serde_yaml_ng = "0.10.0"
+indexmap = { version = "2.14.2", features = ["serde"] }
