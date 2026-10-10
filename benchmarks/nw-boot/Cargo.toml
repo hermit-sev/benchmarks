@@ -15,4 +15,4 @@ helpers = { path = "../helpers", optional = true }
 minimal-linux-setup = { path = "../../linux/minimal-linux-setup", optional = true, features = ["modules-load"] }
 
 [target.'cfg(target_os = "hermit")'.dependencies]
-hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net", "pci"]}
+hermit = { path = "../../hermit-rs/hermit", default-features=false, features=["tcp", "virtio-net"]}
