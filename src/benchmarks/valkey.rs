@@ -10,7 +10,7 @@ use crate::result::BenchmarkResult;
 use super::{connect_retry_timeout, HERMIT_IP, TAP_NAME};
 
 const PORT: u16 = 6379;
-const CLIENT_BIN: &str = "build/valkey/valkey-benchmark";
+const CLIENT_BIN: &str = "build/apps/valkey/valkey-benchmark";
 const TESTS: &str = "set,get";
 const REQUESTS: usize = 100_000;
 

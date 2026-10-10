@@ -6,6 +6,8 @@
 //! Artifact references (`download.firecracker`, `linux-kernel.sev.bzimage`, ...) are kept
 //! as strings, but are guaranteed to resolve after [`Config::load`].
 
+pub mod paths;
+
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
@@ -120,13 +122,13 @@ pub struct Libhermit {
     pub features: Vec<String>,
 }
 
-/// Artifact with a hand-written recipe. `command` may use `{output}` and `{<reference>}`.
+/// Artifact with a hand-written recipe. `command` may use `{output}` (the artifact's
+/// path) and `{<reference>}`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Custom {
     /// Paths (containing `/`) or artifact references.
     pub inputs: Vec<String>,
-    pub output: String,
     pub command: String,
 }
 
@@ -172,8 +174,9 @@ pub struct Platform {
     pub provides: Vec<PlatformCapability>,
     #[serde(default)]
     pub requires: Vec<MachineCapability>,
+    /// Run the guest with AMD SEV-SNP.
     #[serde(default)]
-    pub args: Vec<String>,
+    pub sev: bool,
     #[serde(default)]
     pub min_memory_mib: u32,
     /// Only selected when named explicitly.
@@ -224,6 +227,14 @@ pub enum HashTool {
     KernelHasher,
     /// sha256 digest as raw bytes.
     Sha256Raw,
+}
+impl HashTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HashTool::KernelHasher => "kernel-hasher",
+            HashTool::Sha256Raw => "sha256-raw",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]

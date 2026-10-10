@@ -18,7 +18,6 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    Run(RunArgs),
     /// List the benchmark runs matching all filters
     List(ListArgs),
 }
@@ -33,69 +32,35 @@ pub struct ListArgs {
     pub all: bool,
 }
 
-#[derive(Parser, Clone)]
+/// Everything the harness needs for one run.
+#[derive(Debug, Clone)]
 pub struct RunArgs {
-    #[arg(long)]
+    /// Harness platform name, see [`Platform::parse`].
     pub platform: String,
-
-    #[arg(long, value_enum)]
     pub benchmark: BenchmarkKind,
-
-    #[arg(long)]
     pub iterations: usize,
-
-    #[arg(long, value_delimiter = ',', num_args = 1..)]
     pub memory_mib: Option<Vec<u32>>,
-
-    #[arg(long)]
     pub out_file: PathBuf,
-
-    #[arg(long)]
     pub hermit_image: Option<PathBuf>,
-
-    #[arg(long)]
     pub gramine_executable: Option<PathBuf>,
-
     /// Hermit loader binary for `qemu-hermit` (QEMU `-kernel`).
-    #[arg(long)]
     pub loader: Option<PathBuf>,
-
-    #[arg(long)]
     pub disk: Option<PathBuf>,
-
     /// Linux kernel image for direct boot (e.g. `vmlinuz`, `bzImage`).
-    #[arg(long)]
     pub kernel: Option<PathBuf>,
-
     /// Optional initramfs paired with `--kernel`.
-    #[arg(long)]
     pub initramfs: Option<PathBuf>,
-
-    #[arg(long, value_delimiter = ',', num_args = 1..)]
     pub concurrency: Option<Vec<usize>>,
-
-    #[arg(long)]
     pub hypervisor_bin: Option<PathBuf>,
-
     /// Host directory mounted into the Hermit guest via virtio-fs.
-    #[arg(long)]
     pub app_folder_host: Option<PathBuf>,
-
     /// Run the guest with AMD SEV-SNP
-    #[arg(long)]
     pub sev: bool,
-
     /// Hash of the kernel, when running SEVeriFast
-    #[arg(long)]
     pub kernel_hash: Option<PathBuf>,
-
     /// Hash of the initramfs, when running SEVeriFast
-    #[arg(long)]
     pub initrd_hash: Option<PathBuf>,
 }
-
-// Note: `RunArgs` is intentionally kept as the raw CLI input struct.
-// Benchmark execution is done via `BenchArgs` (single-concurrency).
 
 #[derive(Clone)]
 pub struct BenchArgs {

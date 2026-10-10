@@ -64,17 +64,15 @@ libhermit:
     features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
                virtio-fs, virtio-net, virtio-vsock, amd-sev]
 
-# Artifacts with a hand-written recipe.
+# Artifacts with a hand-written recipe. `{output}` is build/<name>.
 custom:
   gramine-tdx:
     inputs: [gramine-tdx/Dockerfile]
-    output: gramine-tdx
     command: >-
       docker build gramine-tdx/ --output {output} --build-arg output={output}
       && sed -i -e 's#/output/lib/x86_64-linux-gnu/gramine/tdx/#{output}/td-shim/#' {output}/bin/gramine-tdx
   ubuntu-vmlinux:
     inputs: [download.ubuntu-vmlinuz, scripts/extract-vmlinux]
-    output: vmlinux
     command: scripts/extract-vmlinux {download.ubuntu-vmlinuz} > {output}
 
 # How an app is compiled for a guest. Flavor ID: <guest>.<key>
@@ -133,6 +131,7 @@ flavors:
 #   artifacts:        harness flag -> artifact; `{hash: <tool>, of: <artifact>}` for hash files
 #   provides:         capabilities apps/benchmarks can need (app-folder)
 #   requires:         machine capabilities (sev-snp, tdx)
+#   sev:              run the guest with AMD SEV-SNP
 #   default: false    only run when selected explicitly
 hypervisors:
   uhyve:
@@ -148,7 +147,7 @@ hypervisors:
         image: {kind: elf, flavor: hermit.uhyve-sev, arg: hermit-image}
         provides: [app-folder]
         requires: [sev-snp]
-        args: [--sev]
+        sev: true
 
       hermit.snapshot:
         harness-platform: uhyve-snapshot-hermit
@@ -203,7 +202,7 @@ hypervisors:
           kernel-hash: {hash: kernel-hasher, of: "{image}"}
           loader: download.snp-fw-directboot
         requires: [sev-snp]
-        args: [--sev]
+        sev: true
 
       linux-ubuntu:
         harness-platform: firecracker-linux-ubuntu
@@ -232,7 +231,7 @@ hypervisors:
           loader: download.snp-fw
         provides: [app-folder]
         requires: [sev-snp]
-        args: [--sev]
+        sev: true
 
       linux-minimal.sev-directboot:
         harness-platform: firecracker-linux-minimal-severifast-directboot
@@ -245,7 +244,7 @@ hypervisors:
           loader: download.snp-fw-directboot
         provides: [app-folder]
         requires: [sev-snp]
-        args: [--sev]
+        sev: true
 
   gramine:
     platforms:

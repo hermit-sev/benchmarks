@@ -6,16 +6,132 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
+use std::path::PathBuf;
 
 use anyhow::{bail, Result};
+use clap::ValueEnum;
 
-use crate::config::{AppKind, Config, Machine, MachineCapability};
+use crate::benchmarks::BenchmarkKind;
+use crate::cli::RunArgs;
+use crate::config::{
+    paths, AppKind, ArtifactArg, Config, ImageKind, Machine, MachineCapability, PlatformCapability,
+};
+
+/// Everything needed to execute one run.
+#[allow(dead_code)]
+pub struct Invocation {
+    pub args: RunArgs,
+    /// Seconds.
+    pub timeout: u64,
+    /// Command the run is wrapped in, e.g. `systemd-run ... --`.
+    pub run_prefix: Vec<String>,
+    /// Command executed after the run.
+    pub post_run: Vec<String>,
+}
 
 pub struct Entry<'a> {
     pub id: String,
+    #[allow(dead_code)]
+    pub benchmark: &'a str,
     pub platform: &'a str,
     pub status: Status<'a>,
     tokens: Vec<&'a str>,
+}
+#[allow(dead_code)]
+impl Entry<'_> {
+    /// Resolves the run into harness arguments, with paths relative to the repo root.
+    ///
+    /// Panics for [`Status::Unsupported`] runs.
+    pub fn invocation(&self, config: &Config) -> Result<Invocation> {
+        let benchmark = &config.benchmarks[self.benchmark];
+        let app = &config.apps[&benchmark.app];
+        let platform = &config.platforms[self.platform];
+        let flavor = &config.flavors[&platform.image.flavor];
+        let hypervisor = &config.hypervisors[&platform.hypervisor];
+
+        let memory_mib = benchmark.params.memory_mib.as_ref().map(|sizes| {
+            sizes
+                .iter()
+                .copied()
+                .filter(|&size| size >= platform.min_memory_mib)
+                .collect()
+        });
+        let mut args = RunArgs {
+            platform: platform.harness_platform.clone(),
+            benchmark: BenchmarkKind::from_str(self.benchmark, false)
+                .map_err(anyhow::Error::msg)?,
+            iterations: benchmark.iterations,
+            memory_mib,
+            out_file: paths::result_path(&self.id),
+            hermit_image: None,
+            gramine_executable: None,
+            loader: None,
+            disk: None,
+            kernel: None,
+            initramfs: None,
+            concurrency: benchmark.params.concurrency.clone(),
+            hypervisor_bin: hypervisor
+                .bin
+                .as_ref()
+                .map(|bin| paths::artifact_path(&config.crates, bin)),
+            app_folder_host: None,
+            sev: platform.sev,
+            kernel_hash: None,
+            initrd_hash: None,
+        };
+
+        let image = paths::image_path(app, &platform.image, flavor);
+        set_path(&mut args, &platform.image.arg, image.clone())?;
+        for (flag, artifact) in &platform.artifacts {
+            let path = match artifact {
+                ArtifactArg::Ref(reference) => paths::artifact_path(&config.crates, reference),
+                ArtifactArg::Hash(hash) => paths::hash_path(&config.crates, hash, &image),
+            };
+            set_path(&mut args, flag, path)?;
+        }
+        if platform.image.kind == ImageKind::Elf
+            && app.needs.contains(&PlatformCapability::AppFolder)
+        {
+            let container = flavor.container.as_ref();
+            let container = container.expect("app-folder apps are container apps");
+            args.app_folder_host = Some(paths::tree_path(&app.name, container));
+        }
+
+        let results_dir = paths::results_dir();
+        let post_run = hypervisor
+            .post_run
+            .iter()
+            .map(|arg| {
+                arg.replace("{run-id}", &self.id)
+                    .replace("{out-dir}", &results_dir.to_string_lossy())
+            })
+            .collect();
+
+        Ok(Invocation {
+            args,
+            timeout: benchmark.timeout,
+            run_prefix: benchmark.run_prefix.clone(),
+            post_run,
+        })
+    }
+}
+
+/// Sets the [`RunArgs`] field of a harness flag (without `--`) that takes a path.
+#[allow(dead_code)]
+fn set_path(args: &mut RunArgs, flag: &str, path: PathBuf) -> Result<()> {
+    let field = match flag {
+        "hermit-image" => &mut args.hermit_image,
+        "gramine-executable" => &mut args.gramine_executable,
+        "loader" => &mut args.loader,
+        "disk" => &mut args.disk,
+        "kernel" => &mut args.kernel,
+        "initramfs" => &mut args.initramfs,
+        "kernel-hash" => &mut args.kernel_hash,
+        "initrd-hash" => &mut args.initrd_hash,
+        _ => bail!("unknown harness flag `{flag}`"),
+    };
+    *field = Some(path);
+    Ok(())
 }
 
 /// Why a run is (not) runnable, most fundamental reason first.
@@ -153,6 +269,7 @@ pub fn build<'a>(config: &'a Config, capabilities: &HashSet<MachineCapability>) 
 
             entries.push(Entry {
                 id: format!("{benchmark_name}@{platform_id}"),
+                benchmark: benchmark_name,
                 platform: platform_id,
                 status,
                 tokens,

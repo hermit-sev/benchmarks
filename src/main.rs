@@ -12,8 +12,7 @@ use std::io::IsTerminal;
 use anyhow::Context;
 use clap::Parser;
 
-use cli::BenchArgs;
-use cli::{Cli, Command};
+use cli::{BenchArgs, Cli, Command, RunArgs};
 use config::Config;
 use matrix::{Filter, Status};
 
@@ -63,41 +62,44 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Command::Run(args) => {
-            pin_process_to_host_cpus()?;
-            let concurrency_values: Vec<usize> =
-                args.concurrency.clone().unwrap_or_else(|| vec![1]);
-            let memory = args.memory_mib.clone().unwrap_or_else(|| vec![]);
+    }
 
-            let parameters = concurrency_values.iter().flat_map(|&concurrency| {
-                if memory.is_empty() {
-                    vec![(concurrency, None)]
-                } else {
-                    memory.iter().map(|&mem| (concurrency, Some(mem))).collect()
-                }
-            });
+    Ok(())
+}
 
-            let mut results = Vec::new();
-            for (concurrency, memory) in parameters {
-                let bench_args = BenchArgs::from_run_args(&args, concurrency, memory);
-                if let Some(mem) = memory {
-                    let min = bench_args.spawn_opts(None)?.guest.min_memory_mb();
-                    if mem < min {
-                        println!("skipping {mem} MiB: guest needs at least {min} MiB");
-                        continue;
-                    }
-                }
-                for mut result in benchmarks::run(&bench_args)? {
-                    result.memory_mib = memory;
-                    results.push(result);
-                }
+/// Runs one benchmark with all its parameter combinations and writes the results.
+#[allow(dead_code)]
+fn run_benchmark(args: &RunArgs) -> anyhow::Result<()> {
+    pin_process_to_host_cpus()?;
+    let concurrency_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
+    let memory = args.memory_mib.clone().unwrap_or_else(|| vec![]);
+
+    let parameters = concurrency_values.iter().flat_map(|&concurrency| {
+        if memory.is_empty() {
+            vec![(concurrency, None)]
+        } else {
+            memory.iter().map(|&mem| (concurrency, Some(mem))).collect()
+        }
+    });
+
+    let mut results = Vec::new();
+    for (concurrency, memory) in parameters {
+        let bench_args = BenchArgs::from_run_args(args, concurrency, memory);
+        if let Some(mem) = memory {
+            let min = bench_args.spawn_opts(None)?.guest.min_memory_mb();
+            if mem < min {
+                println!("skipping {mem} MiB: guest needs at least {min} MiB");
+                continue;
             }
-
-            result::export(&results, &args.out_file)
-                .with_context(|| format!("export results to {}", args.out_file.display()))?;
-            println!("wrote {}", args.out_file.display());
+        }
+        for mut result in benchmarks::run(&bench_args)? {
+            result.memory_mib = memory;
+            results.push(result);
         }
     }
 
+    result::export(&results, &args.out_file)
+        .with_context(|| format!("export results to {}", args.out_file.display()))?;
+    println!("wrote {}", args.out_file.display());
     Ok(())
 }
