@@ -20,6 +20,11 @@ pub struct Cli {
 pub enum Command {
     /// List the benchmark runs matching all filters
     List(ListArgs),
+    /// Execute a single run in this process, regardless of its status
+    Exec {
+        /// Run ID, e.g. `hello@qemu.hermit`
+        run_id: String,
+    },
 }
 
 #[derive(Parser)]

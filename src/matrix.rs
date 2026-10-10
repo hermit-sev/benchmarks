@@ -31,13 +31,11 @@ pub struct Invocation {
 
 pub struct Entry<'a> {
     pub id: String,
-    #[allow(dead_code)]
     pub benchmark: &'a str,
     pub platform: &'a str,
     pub status: Status<'a>,
     tokens: Vec<&'a str>,
 }
-#[allow(dead_code)]
 impl Entry<'_> {
     /// Resolves the run into harness arguments, with paths relative to the repo root.
     ///
@@ -117,7 +115,6 @@ impl Entry<'_> {
 }
 
 /// Sets the [`RunArgs`] field of a harness flag (without `--`) that takes a path.
-#[allow(dead_code)]
 fn set_path(args: &mut RunArgs, flag: &str, path: PathBuf) -> Result<()> {
     let field = match flag {
         "hermit-image" => &mut args.hermit_image,

@@ -7,9 +7,10 @@ mod hypervisor;
 mod matrix;
 mod result;
 
+use std::collections::HashSet;
 use std::io::IsTerminal;
 
-use anyhow::Context;
+use anyhow::{bail, Context};
 use clap::Parser;
 
 use cli::{BenchArgs, Cli, Command, RunArgs};
@@ -62,13 +63,23 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        Command::Exec { run_id } => {
+            let config = Config::load(&std::env::current_dir()?)?;
+            let entries = matrix::build(&config, &HashSet::new());
+            let Some(entry) = entries.iter().find(|e| e.id == run_id) else {
+                bail!("unknown run `{run_id}`");
+            };
+            if let Status::Unsupported(reason) = &entry.status {
+                bail!("run `{run_id}` is unsupported: {reason}");
+            }
+            run_benchmark(&entry.invocation(&config)?.args)?;
+        }
     }
 
     Ok(())
 }
 
 /// Runs one benchmark with all its parameter combinations and writes the results.
-#[allow(dead_code)]
 fn run_benchmark(args: &RunArgs) -> anyhow::Result<()> {
     pin_process_to_host_cpus()?;
     let concurrency_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
