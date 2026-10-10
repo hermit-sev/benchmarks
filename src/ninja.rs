@@ -79,6 +79,7 @@ impl Ninja {
 
         let status = Command::new("ninja")
             .args(["-f", NINJA_FILE, "-k", "0"])
+            .args(cli::verbose().then_some("-v"))
             .args(known)
             .current_dir(&config.root)
             .env_remove("RUSTUP_TOOLCHAIN")
@@ -124,6 +125,10 @@ impl Ninja {
         text.push('\n');
         for (name, value) in &statement.vars {
             writeln!(text, "  {name} = {value}").unwrap();
+        }
+        // The console pool streams output live instead of after the command finished.
+        if cli::verbose() {
+            writeln!(text, "  pool = console").unwrap();
         }
         text.push('\n');
         self.outputs.extend(statement.outputs);
@@ -530,7 +535,6 @@ fn container_tree(
     ];
     if cli::verbose() {
         vars.push(("quiet", String::new()));
-        vars.push(("pool", "console".to_string()));
     } else {
         let log = display(tree) + ".log";
         vars.push(("quiet", format!(" > {log} 2>&1 || (cat {log} && false)")));
