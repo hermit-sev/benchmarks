@@ -31,14 +31,26 @@ pub enum Status<'a> {
     Unsupported(String),
 }
 
+/// The alternate form (`{:#}`) adds ANSI colors.
 impl fmt::Display for Status<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Status::Runnable => write!(f, "runnable"),
-            Status::OptIn => write!(f, "opt-in: name the platform explicitly"),
-            Status::Unavailable(capability) => write!(f, "unavailable: needs {capability}"),
-            Status::Excluded(reason) => write!(f, "excluded: {reason}"),
-            Status::Unsupported(reason) => write!(f, "unsupported: {reason}"),
+        const GREEN: &str = "\x1b[32m";
+        const BLUE: &str = "\x1b[34m";
+        const YELLOW: &str = "\x1b[33m";
+        const RED: &str = "\x1b[31m";
+        const RESET: &str = "\x1b[0m";
+
+        let (color, text) = match self {
+            Status::Runnable => (GREEN, "runnable".to_string()),
+            Status::OptIn => (BLUE, "opt-in: name the platform explicitly".to_string()),
+            Status::Unavailable(capability) => (RED, format!("unavailable: needs {capability}")),
+            Status::Excluded(reason) => (YELLOW, format!("excluded: {reason}")),
+            Status::Unsupported(reason) => (RED, format!("unsupported: {reason}")),
+        };
+        if f.alternate() {
+            write!(f, "{color}{text}{RESET}")
+        } else {
+            f.write_str(&text)
         }
     }
 }

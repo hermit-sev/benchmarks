@@ -7,6 +7,8 @@ mod hypervisor;
 mod matrix;
 mod result;
 
+use std::io::IsTerminal;
+
 use anyhow::Context;
 use clap::Parser;
 
@@ -51,9 +53,11 @@ fn main() -> anyhow::Result<()> {
             let entries = matrix::select(matrix::build(&config, &capabilities), &filters);
 
             let width = entries.iter().map(|e| e.id.len()).max().unwrap_or(0);
+            let colored = std::io::stdout().is_terminal();
             for entry in entries {
                 match entry.status {
                     Status::Runnable if !args.all => println!("{}", entry.id),
+                    _ if args.all && colored => println!("{:width$}  {:#}", entry.id, entry.status),
                     _ if args.all => println!("{:width$}  {}", entry.id, entry.status),
                     _ => {}
                 }
