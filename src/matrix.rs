@@ -214,7 +214,9 @@ impl Filter {
             .map(|arg| {
                 if arg.contains(['@', '*', '?']) {
                     Ok(Filter::Selector(arg.clone()))
-                } else if keywords.contains(arg.as_str()) {
+                } else if keywords.contains(arg.as_str())
+                    || config.benchmarks.keys().any(|b| b.starts_with(arg.as_str()))
+                {
                     Ok(Filter::Keyword(arg.clone()))
                 } else {
                     bail!("unknown keyword `{arg}`")
@@ -225,7 +227,9 @@ impl Filter {
 
     fn matches(&self, entry: &Entry) -> bool {
         match self {
-            Filter::Keyword(keyword) => entry.tokens.contains(&keyword.as_str()),
+            Filter::Keyword(keyword) => {
+                entry.tokens.contains(&keyword.as_str()) || entry.benchmark.starts_with(keyword)
+            }
             Filter::Selector(pattern) => glob_match(pattern, &entry.id),
         }
     }
