@@ -41,19 +41,17 @@ fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Command::Run(args) => {
-            let concurrency_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
+            let concurrency_values: Vec<usize> =
+                args.concurrency.clone().unwrap_or_else(|| vec![1]);
             let memory = args.memory_mib.clone().unwrap_or_else(|| vec![]);
 
-            let parameters = concurrency_values.iter()
-                .flat_map(|&concurrency| {
-                    if memory.is_empty() {
-                        vec![(concurrency, None)]
-                    } else {
-                        memory.iter()
-                            .map(|&mem| (concurrency, Some(mem)))
-                            .collect()
-                    }
-                });
+            let parameters = concurrency_values.iter().flat_map(|&concurrency| {
+                if memory.is_empty() {
+                    vec![(concurrency, None)]
+                } else {
+                    memory.iter().map(|&mem| (concurrency, Some(mem))).collect()
+                }
+            });
 
             let mut results = Vec::new();
             for (concurrency, memory) in parameters {

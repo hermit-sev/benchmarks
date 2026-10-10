@@ -79,9 +79,7 @@ fn cgroup_dir() -> Result<PathBuf> {
         if let Some(path) = line.strip_prefix("0::") {
             let path = path.trim();
             if path.is_empty() {
-                bail!(
-                    "process is in the cgroup v2 root; needs to run inside a systemd scope!"
-                );
+                bail!("process is in the cgroup v2 root; needs to run inside a systemd scope!");
             }
             return Ok(PathBuf::from("/sys/fs/cgroup").join(path.trim_start_matches('/')));
         }

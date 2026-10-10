@@ -72,8 +72,10 @@ impl FirecrackerBackend {
             other => bail!("firecracker: unsupported image type {other:?}")
         };
 
-        let sev_config =
-            opts.loader.as_ref().zip(opts.kernel_hash.as_ref())
+        let sev_config = opts
+            .loader
+            .as_ref()
+            .zip(opts.kernel_hash.as_ref())
             .filter(|_| opts.sev)
             .map(|(loader, hash)| SEVConfig {
                 firmware_path: loader.clone(),
@@ -113,7 +115,7 @@ impl FirecrackerBackend {
                 mem_size_mib: opts.memory_mb,
                 smt: false,
                 huge_pages: "None".into(),
-                track_dirty_pages: false
+                track_dirty_pages: false,
             },
             sev_config,
             network_interfaces,
@@ -168,7 +170,6 @@ impl HypervisorBackend for FirecrackerBackend {
             .arg("--boot-timer")
             .arg("--no-seccomp");
 
-
         cmd.stderr(hypervisor_stderr()); // A regular shutdown produces an error message in firecracer -> ignore stderr
         spawn_vm(cmd, opts.capture_guest_output).with_context(|| {
             format!(
@@ -205,7 +206,7 @@ struct SEVConfig {
     firmware_path: PathBuf,
     kernel_hash_path: PathBuf,
     initrd_hash_path: Option<PathBuf>,
-    policy: u64
+    policy: u64,
 }
 
 #[derive(Serialize, Debug)]
@@ -230,7 +231,7 @@ struct MachineConfiguration {
     mem_size_mib: u32,
     smt: bool,
     track_dirty_pages: bool,
-    huge_pages: String
+    huge_pages: String,
 }
 
 #[derive(Serialize, Debug)]

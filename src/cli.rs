@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 
-use crate::hypervisor::{from_platform, AppFolderMount, GuestImage, HypervisorBackend, Platform, SpawnOpts};
+use crate::hypervisor::{
+    from_platform, AppFolderMount, GuestImage, HypervisorBackend, Platform, SpawnOpts,
+};
 use clap::{Parser, Subcommand};
 
 pub use crate::benchmarks::BenchmarkKind;
@@ -77,7 +79,7 @@ pub struct RunArgs {
 
     /// Hash of the initramfs, when running SEVeriFast
     #[arg(long)]
-    pub initrd_hash: Option<PathBuf>
+    pub initrd_hash: Option<PathBuf>,
 }
 
 // Note: `RunArgs` is intentionally kept as the raw CLI input struct.
@@ -164,11 +166,14 @@ impl BenchArgs {
             }
         }
 
-        let app_folder = self.app_folder_host.as_ref().map(|host_dir| AppFolderMount {
-            host_dir: host_dir.clone(),
-            guest_dir: "/python-root".into(),
-            virtiofs_tag: Some("python-root".into()),
-        });
+        let app_folder = self
+            .app_folder_host
+            .as_ref()
+            .map(|host_dir| AppFolderMount {
+                host_dir: host_dir.clone(),
+                guest_dir: "/python-root".into(),
+                virtiofs_tag: Some("python-root".into()),
+            });
 
         Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),

@@ -1,4 +1,8 @@
-use super::{spawn_vm, virtiofsd::{self}, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult};
+use super::{
+    spawn_vm,
+    virtiofsd::{self},
+    GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
+};
 use crate::hypervisor::AppFolderMount;
 use anyhow::{bail, Context, Result};
 use std::fs::OpenOptions;
@@ -39,7 +43,10 @@ fn split_app_path(app_path: &PathBuf) -> Result<(String, String)> {
 
 impl GramineQemuBackend {
     pub fn new(opts: &SpawnOpts) -> Result<Self> {
-        let gramine_dir = opts.loader.clone().context("loader must provide gramine directory")?;
+        let gramine_dir = opts
+            .loader
+            .clone()
+            .context("loader must provide gramine directory")?;
         let me = Self {
             virtiofsd: virtiofsd::SharedVirtiofsd::new(),
             gramine_dir,

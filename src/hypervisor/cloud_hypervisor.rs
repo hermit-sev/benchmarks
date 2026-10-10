@@ -6,9 +6,9 @@ use std::process::Command;
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args, tap_mac,
+    hypervisor_stderr, linux_setenv_tokens, minimal_linux_boot_args, spawn_vm, tap_mac,
     virtiofsd::{self, virtiofs_tag},
-    hypervisor_stderr, spawn_vm, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
+    GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 pub struct CloudHypervisorBackend {
@@ -81,7 +81,7 @@ impl HypervisorBackend for CloudHypervisorBackend {
                     opts.capture_guest_output,
                 )
             }
-            other => bail!("cloud-hv: unsupported image type {other:?}")
+            other => bail!("cloud-hv: unsupported image type {other:?}"),
         }
     }
 }
@@ -199,8 +199,7 @@ fn spawn_linux_elf(
 
 fn spawn(args: &[String], capture_guest_output: bool, label: &str) -> Result<SpawnResult> {
     let mut cmd = Command::new("./cloud-hypervisor-static");
-    cmd.args(args)
-        .stderr(hypervisor_stderr()); // cloud-hypervisor warns about already present tap devices -> ignore stderr
+    cmd.args(args).stderr(hypervisor_stderr()); // cloud-hypervisor warns about already present tap devices -> ignore stderr
     spawn_vm(cmd, capture_guest_output)
         .with_context(|| format!("spawn cloud-hypervisor-static for {label}"))
 }

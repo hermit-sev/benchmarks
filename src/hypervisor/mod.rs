@@ -1,11 +1,11 @@
 mod cloud_hypervisor;
 mod firecracker;
+mod gramine;
 mod libkrun;
 mod qemu;
 mod uhyve;
 mod uhyve_snapshot;
 mod virtiofsd;
-mod gramine;
 
 use std::fmt::Debug;
 use std::fs;
@@ -56,9 +56,9 @@ fn kill_pid(pid: u32) -> Result<()> {
     Ok(())
 }
 
+use crate::hypervisor::gramine::GramineQemuBackend;
 pub use qemu::{QemuBackend, QemuMicrovmBackend, QemuProfile};
 pub use uhyve::UhyveBackend;
-use crate::hypervisor::gramine::GramineQemuBackend;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -89,7 +89,9 @@ impl Platform {
             "qemu-microvm-hermit" => Ok(Self::QemuMicrovmHermit),
             "qemu-microvm-minimal-linux" => Ok(Self::QemuMicrovmMinimalLinux),
             s if s.starts_with("firecracker") => Ok(Self::Firecracker),
-            "cloud-hypervisor" | "cloud-hypervisor-hermit" | "cloud-hypervisor-linux-alma"
+            "cloud-hypervisor"
+            | "cloud-hypervisor-hermit"
+            | "cloud-hypervisor-linux-alma"
             | "cloud-hypervisor-linux-minimal" => Ok(Self::CloudHypervisor),
             "libkrun-alma-linux" => Ok(Self::LibkrunAlmaLinux),
             other => bail!("unknown platform: {other}"),
@@ -240,14 +242,15 @@ pub(crate) fn kill_on_parent_death(cmd: &mut Command) {
 pub(crate) fn spawn_vm(mut cmd: Command, capture_guest_output: bool) -> Result<SpawnResult> {
     kill_on_parent_death(&mut cmd);
     let forward = capture_guest_output || output_enabled();
-    cmd.stdout(if forward { Stdio::piped() } else { Stdio::null() });
+    cmd.stdout(if forward {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
 
     let vmm_spawn_start = Instant::now();
     let mut child = cmd.spawn()?;
-    let stdout = child
-        .stdout
-        .take()
-        .map(forward_output);
+    let stdout = child.stdout.take().map(forward_output);
 
     Ok(SpawnResult {
         vm: VmProcess::Process { child, stdout },

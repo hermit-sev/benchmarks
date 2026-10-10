@@ -13,7 +13,10 @@ use uhyvelib::{
     vm::{DefaultBackend, UhyveVm},
 };
 
-use super::{GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, SpawnResult, VmBatch, VmOutput, VmProcess};
+use super::{
+    GuestImage, HypervisorBackend, NetworkConfig, SpawnOpts, SpawnResult, VmBatch, VmOutput,
+    VmProcess,
+};
 
 fn output_from_spawn_opts(opts: &SpawnOpts) -> Output {
     if opts.capture_guest_output {
@@ -131,7 +134,7 @@ impl UhyveSnapshotBackend {
                 let snapshot = capture_shared_snapshot(app.to_path_buf(), opts)?;
                 Ok(Self { snapshot })
             }
-            other => bail!("uhyve: image type {other:?}")
+            other => bail!("uhyve: image type {other:?}"),
         }
     }
 }

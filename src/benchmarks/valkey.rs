@@ -70,7 +70,8 @@ fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     let results = csv::Reader::from_reader(output.stdout.as_slice())
         .deserialize::<ValkeyBenchmarkRecord>()
         .map(|record| {
-            let record = record.with_context(|| format!("parse valkey-benchmark csv:\n{stdout}"))?;
+            let record =
+                record.with_context(|| format!("parse valkey-benchmark csv:\n{stdout}"))?;
             println!("[valkey] {}: {} requests/s", record.test, record.rps);
             Ok(BenchmarkResult::from_samples(
                 format!("{}-{}", Valkey::slug(), record.test.to_lowercase()),
@@ -123,7 +124,7 @@ fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
                 "no".into(),
             ];
         }
-        other => bail!("unsupported configuration {other:?}")
+        other => bail!("unsupported configuration {other:?}"),
     }
 
     Ok(opts)

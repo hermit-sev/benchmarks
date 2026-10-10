@@ -193,8 +193,12 @@ fn host_send(peer_addr: &str, total_bytes: u64) -> Result<()> {
 fn host_receive(bind_addr: &str) -> Result<()> {
     let listener = TcpListener::bind(bind_addr)
         .with_context(|| format!("bind TCP listener on {bind_addr}"))?;
-    setsockopt(&listener, ReceiveTimeout, &TimeVal::seconds(ACCEPT_TIMEOUT_SECS))
-        .context("set accept timeout")?;
+    setsockopt(
+        &listener,
+        ReceiveTimeout,
+        &TimeVal::seconds(ACCEPT_TIMEOUT_SECS),
+    )
+    .context("set accept timeout")?;
     let (mut stream, _peer) = listener.accept().context("accept guest connection")?;
     stream
         .set_nodelay(true)

@@ -60,7 +60,7 @@ impl HypervisorBackend for UhyveBackend {
                     )
                 })
             }
-            other => bail!("uhyve: image type {other:?}")
+            other => bail!("uhyve: image type {other:?}"),
         }
     }
 }

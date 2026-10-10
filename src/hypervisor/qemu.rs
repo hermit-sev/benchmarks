@@ -7,8 +7,9 @@ use anyhow::{bail, Context, Result};
 use crate::hypervisor::NetworkConfig;
 
 use super::{
-    linux_setenv_tokens, minimal_linux_boot_args_microvm, virtiofsd::{self, virtiofs_tag},
-    spawn_vm, GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
+    linux_setenv_tokens, minimal_linux_boot_args_microvm, spawn_vm,
+    virtiofsd::{self, virtiofs_tag},
+    GuestImage, HypervisorBackend, SpawnOpts, SpawnResult,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -110,7 +111,7 @@ impl HypervisorBackend for QemuBackend {
                     opts.capture_guest_output,
                 )
             }
-            other => bail!("unsupported image type {other:?}")
+            other => bail!("unsupported image type {other:?}"),
         };
 
         proc
@@ -201,7 +202,7 @@ impl HypervisorBackend for QemuMicrovmBackend {
                     opts.capture_guest_output,
                 )
             }
-            other => bail!("qemu: unsupported image type {other:?}")
+            other => bail!("qemu: unsupported image type {other:?}"),
         };
 
         proc

@@ -32,11 +32,7 @@ impl Benchmark for HelloWorldRoundtrip {
                 let output = spawned.vm.wait()?;
                 let elapsed = spawned.vmm_spawn_start.elapsed();
                 assert!(
-                    output
-                        .stdout
-                        .as_ref()
-                        .unwrap()
-                        .contains("Hello world!"),
+                    output.stdout.as_ref().unwrap().contains("Hello world!"),
                     "output: {}",
                     output.stdout.unwrap()
                 );

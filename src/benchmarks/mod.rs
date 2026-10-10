@@ -1,16 +1,16 @@
-use std::net::{SocketAddr, TcpStream};
-use std::thread;
-use std::time::{Duration, Instant};
 use crate::cli::BenchArgs;
 use crate::result::BenchmarkResult;
 use anyhow::{Context, Result};
 use clap::ValueEnum;
+use std::net::{SocketAddr, TcpStream};
+use std::thread;
+use std::time::{Duration, Instant};
 
 mod hello_world_duration;
 mod lighttpd;
 mod memory_overhead;
-mod nw_boot;
 mod network_throughput;
+mod nw_boot;
 mod python;
 mod scaling;
 mod valkey;
@@ -54,8 +54,8 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use hello_world_duration::HelloWorldRoundtrip;
     use lighttpd::{Lighttpd100, Lighttpd10k};
     use memory_overhead::MemoryOverhead;
-    use nw_boot::NwBoot;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
+    use nw_boot::NwBoot;
     use python::PythonRoundtrip;
     use scaling::Scaling;
     use valkey::Valkey;

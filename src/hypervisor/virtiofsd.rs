@@ -44,7 +44,9 @@ impl SharedVirtiofsd {
         tag: &str,
         memory_mb: u32,
     ) -> Result<()> {
-        self.with_session(mount, |session| session.append_qemu_pci(args, tag, memory_mb))
+        self.with_session(mount, |session| {
+            session.append_qemu_pci(args, tag, memory_mb)
+        })
     }
 
     pub fn append_qemu_mmio(
@@ -54,7 +56,9 @@ impl SharedVirtiofsd {
         tag: &str,
         memory_mb: u32,
     ) -> Result<()> {
-        self.with_session(mount, |session| session.append_qemu_mmio(args, tag, memory_mb))
+        self.with_session(mount, |session| {
+            session.append_qemu_mmio(args, tag, memory_mb)
+        })
     }
 
     pub fn append_cloud_hypervisor_fs(
@@ -262,18 +266,15 @@ fn prepare_shared_dir(host_dir: &Path) -> Result<PathBuf> {
 
     if !cache_ok {
         if cache.exists() {
-            fs::remove_dir_all(&cache).with_context(|| {
-                format!("remove stale virtio-fs cache {}", cache.display())
-            })?;
+            fs::remove_dir_all(&cache)
+                .with_context(|| format!("remove stale virtio-fs cache {}", cache.display()))?;
         }
         if let Some(parent) = cache.parent() {
-            fs::create_dir_all(parent).with_context(|| {
-                format!("create virtio-fs cache parent {}", parent.display())
-            })?;
+            fs::create_dir_all(parent)
+                .with_context(|| format!("create virtio-fs cache parent {}", parent.display()))?;
         }
         tar_copy_tree(&host_dir, &cache)?;
-        fs::write(&marker, stamp_bytes)
-            .with_context(|| format!("write {}", marker.display()))?;
+        fs::write(&marker, stamp_bytes).with_context(|| format!("write {}", marker.display()))?;
     }
 
     Ok(cache)

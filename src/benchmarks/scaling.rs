@@ -19,7 +19,9 @@ impl Benchmark for Scaling {
     fn run(args: &BenchArgs) -> Result<BenchmarkResult> {
         let concurrency = args.concurrency;
         if args.sev && concurrency > 500 {
-            anyhow::bail!("scaling is not supported with --sev (the number of SEV guests is limited)");
+            anyhow::bail!(
+                "scaling is not supported with --sev (the number of SEV guests is limited)"
+            );
         }
 
         let backend = args.backend()?;
