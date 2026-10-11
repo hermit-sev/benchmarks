@@ -453,12 +453,15 @@ fn minimal_linux_boot_args_with_reboot(opts: &SpawnOpts, reboot: &str) -> String
         args.push(format!("ARG1={ip}"));
         args.push("net.ifnames=0".into());
     }
-    args.extend(
-        opts.kernel_args
-            .iter()
-            .filter(|a| a.as_str() != "--")
-            .cloned(),
-    );
+    let app_args: Vec<&str> = opts
+        .kernel_args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| *a != "--")
+        .collect();
+    if !app_args.is_empty() {
+        args.push(format!("app_args=\"{}\"", app_args.join(" ")));
+    }
     args.join(" ")
 }
 

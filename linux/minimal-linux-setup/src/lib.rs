@@ -80,43 +80,17 @@ fn load_module(path: &str) -> Result<(), Errno> {
     Ok(())
 }
 
-/// Program arguments from the kernel cmdline.
+/// Program arguments from the quoted `app_args="…"` kernel cmdline parameter,
+/// split on whitespace. Empty if the parameter is absent.
 ///
-/// Always read from `/proc/cmdline`: the argv the kernel hands PID 1 starts
-/// with `/init` and silently drops tokens containing `.`.
-///
-/// Boot parameters (`console=`, `reboot=`, …) are stripped; workload tokens
-/// (absolute paths, flags and harness `key=value` args) are kept.
+/// The kernel passes unknown `key=value` parameters to PID 1 as environment
+/// variables, with the surrounding quotes removed.
 pub fn args() -> Vec<String> {
-    let argv: Vec<String> = std::env::args().collect();
-    let _ = ensure_procfs();
-    let Ok(cmdline) = std::fs::read_to_string("/proc/cmdline") else {
-        return argv;
-    };
-    application_argv_from_cmdline(&cmdline)
-}
-
-fn application_argv_from_cmdline(cmdline: &str) -> Vec<String> {
-    cmdline
+    std::env::var("app_args")
+        .unwrap_or_default()
         .split_whitespace()
-        .filter(|token| is_application_token(token))
         .map(str::to_string)
         .collect()
-}
-
-fn is_application_token(token: &str) -> bool {
-    if token == "/init" {
-        return false;
-    }
-    if token.starts_with('/') {
-        return true;
-    }
-    const APP_PREFIXES: &[&str] = &["testname=", "test_argument=", "dest="];
-    if APP_PREFIXES.iter().any(|prefix| token.starts_with(prefix)) {
-        return true;
-    }
-    // Kernel/firmware parameters (console=, ARG1=, net.ifnames=0, …).
-    !token.contains('=')
 }
 
 fn cmdline_value(key_prefix: &str) -> Option<String> {
