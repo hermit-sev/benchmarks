@@ -7,7 +7,7 @@ benchmarks:
     iterations: 25
     timeout: 1200
     params:
-      memory-mib: [128, 256, 512, 1024, 2048, 4096]
+      memory-mib: [128, 256, 512, 1024, 2048]
 
   - name: scaling
     iterations: 25

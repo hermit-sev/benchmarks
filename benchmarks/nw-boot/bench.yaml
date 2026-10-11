@@ -11,4 +11,4 @@ benchmarks:
     timeout: 1200
     network: true
     params:
-      memory-mib: [128, 256, 512, 1024, 2048, 4096]
+      memory-mib: [128, 256, 512, 1024, 2048]
