@@ -67,15 +67,13 @@ rule libhermit
   pool = cargo
   description = libhermit $out
 
-# Rust apps share the target dir of the benchmarks workspace. cargo runs inside the
-# app dir to pick up benchmarks/rust-toolchain.toml, then the binary is copied out,
-# but only if it changed (restat keeps dependents from rebuilding). cargo's dep-info
-# file is copied along, its target renamed to the output.
+# Rust apps share the target dir of the benchmarks workspace. cargo runs inside
+# the app dir to pick up benchmarks/rust-toolchain.toml, then the binary is copied out,
+# but only if it changed (restat keeps dependents from rebuilding).
 # Variables: dir (absolute app dir), root, subcommand (build or rustc), args,
 # rustc_args (`-- <flags>` or empty), built (binary in the shared target dir).
 rule rust-app
-  command = cd $dir && cargo $subcommand --release --config 'build.dep-info-basedir="$root"' $args $rustc_args && cd $root && (cmp -s $built $out || cp $built $out) && sed -e '1s|^[^:]*:|$out:|' $built.d > $out.d
-  depfile = $out.d
+  command = cd $dir && cargo $subcommand --release $args $rustc_args && cd $root &&(cmp -s $built $out || cp $built $out)
   restat = 1
   pool = cargo
   description = cargo $out

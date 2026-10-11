@@ -25,8 +25,6 @@ const KERNEL_HASHER: &str = "download.kernel-hasher";
 const LINUX_SRC: &str = "download.linux-src";
 const UBUNTU_BASE: &str = "download.ubuntu-base";
 const BENCH_TARGET_DIR: &str = "benchmarks/target";
-const BENCH_MANIFEST: &str = "benchmarks/Cargo.toml";
-const BENCH_LOCKFILE: &str = "benchmarks/Cargo.lock";
 const VIRT_CUSTOMIZE: &str = "scripts/virt-customize.sh";
 const APP_FOLDER_INITRD: &str = "scripts/build-app-folder-minimal-initrd.sh";
 const STAGE_APP_FOLDER: &str = "scripts/stage-app-folder-initrd.sh";
@@ -453,10 +451,7 @@ fn rust_binary(
         .iter()
         .map(|r| artifact(config, r))
         .collect();
-    let dir = app.dir.strip_prefix(&config.root).unwrap_or(&app.dir);
-    implicit.push(dir.join("Cargo.toml"));
-    implicit.push(PathBuf::from(BENCH_MANIFEST));
-    implicit.push(PathBuf::from(BENCH_LOCKFILE));
+    implicit.push(PathBuf::from(FORCE));
 
     BuildStatement {
         rule: "rust-app",
