@@ -16,7 +16,7 @@ use anyhow::{bail, Context};
 use clap::Parser;
 
 use cli::{BenchArgs, Cli, Command, RunArgs};
-use config::Config;
+use config::{paths, Config};
 use matrix::{Entry, Filter, Status};
 use ninja::Ninja;
 
@@ -54,7 +54,10 @@ fn main() -> anyhow::Result<()> {
             let config = Config::load(&std::env::current_dir()?)?;
             let capabilities = matrix::machine_capabilities(&config.machine);
             let filters = Filter::parse_all(&config, &args.filters)?;
-            let entries = matrix::select(matrix::build(&config, &capabilities), &filters);
+            let mut entries = matrix::select(matrix::build(&config, &capabilities), &filters);
+            if args.missing {
+                entries.retain(|e| !has_result(&config, e));
+            }
 
             let width = entries.iter().map(|e| e.id.len()).max().unwrap_or(0);
             let colored = std::io::stdout().is_terminal();
@@ -67,16 +70,16 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        Command::Build { filters } => {
+        Command::Build { filters, missing } => {
             let config = Config::load(&std::env::current_dir()?)?;
-            let entries = runnable_entries(&config, &filters)?;
+            let entries = runnable_entries(&config, &filters, missing)?;
             build_artifacts(&config, &entries)?;
         }
-        Command::Run { filters } => {
+        Command::Run { filters, missing } => {
             let config = Config::load(&std::env::current_dir()?)?;
 
             // Build a list of benchmarks to run
-            let entries = runnable_entries(&config, &filters)?;
+            let entries = runnable_entries(&config, &filters, missing)?;
 
             // Runs whose artifacts failed to build fail on their own, so the others still run.
             if let Err(error) = build_artifacts(&config, &entries) {
@@ -117,13 +120,23 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The runnable entries matching all `filters`.
-fn runnable_entries<'a>(config: &'a Config, filters: &[String]) -> anyhow::Result<Vec<Entry<'a>>> {
+/// Whether the result file of `entry` exists.
+fn has_result(config: &Config, entry: &Entry) -> bool {
+    config.root.join(paths::result_path(&entry.id)).exists()
+}
+
+/// The runnable entries matching all `filters`, only those without a result if `missing`.
+fn runnable_entries<'a>(
+    config: &'a Config,
+    filters: &[String],
+    missing: bool,
+) -> anyhow::Result<Vec<Entry<'a>>> {
     let capabilities = matrix::machine_capabilities(&config.machine);
     let filters = Filter::parse_all(config, filters)?;
     let entries: Vec<_> = matrix::select(matrix::build(config, &capabilities), &filters)
         .into_iter()
         .filter(|e| matches!(e.status, Status::Runnable))
+        .filter(|e| !missing || !has_result(config, e))
         .collect();
     if entries.is_empty() {
         bail!("no runnable runs match; see `hyperbench list --all`");

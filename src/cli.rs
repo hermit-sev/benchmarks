@@ -54,11 +54,19 @@ pub enum Command {
     Build {
         /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
         filters: Vec<String>,
+
+        /// Only select runs without a result file
+        #[arg(long)]
+        missing: bool,
     },
     /// Build and execute the runnable benchmark runs matching all filters
     Run {
         /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
         filters: Vec<String>,
+
+        /// Only select runs without a result file
+        #[arg(long)]
+        missing: bool,
     },
     /// Execute a single run in this process, regardless of its status
     Exec {
@@ -75,6 +83,10 @@ pub struct ListArgs {
     /// Also list runs that won't run, with the reason
     #[arg(long)]
     pub all: bool,
+
+    /// Only list runs without a result file
+    #[arg(long)]
+    pub missing: bool,
 }
 
 /// Everything the harness needs for one run.
