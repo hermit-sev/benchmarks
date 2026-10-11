@@ -14,3 +14,6 @@ benchmarks:
     timeout: 1200
     params:
       concurrency: [1, 10, 100, 1000]
+    exclude:
+      - {filter: [sev], reason: "SEV can't run that many VMs"}
+      - {filter: [gramine], reason: "untested"}
