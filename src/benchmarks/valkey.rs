@@ -13,6 +13,7 @@ const PORT: u16 = 6379;
 const CLIENT_BIN: &str = "build/apps/valkey/valkey-benchmark/bin/valkey-benchmark";
 const TESTS: &str = "set,get";
 const REQUESTS: usize = 100_000;
+const PIPELINE: usize = 8;
 
 /// Runs `valkey-benchmark` against a valkey-server guest; one result per test.
 pub struct Valkey;
@@ -46,7 +47,7 @@ struct ValkeyBenchmarkRecord {
 
 fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     println!(
-        "[valkey] {CLIENT_BIN} -h {HERMIT_IP} -p {PORT} -c {} -n {REQUESTS} -t {TESTS} --csv",
+        "[valkey] {CLIENT_BIN} -h {HERMIT_IP} -p {PORT} -c {} -n {REQUESTS} -P {PIPELINE} -t {TESTS} --csv",
         args.concurrency
     );
     let output = Command::new(CLIENT_BIN)
@@ -54,6 +55,7 @@ fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
         .args(["-p", &PORT.to_string()])
         .args(["-c", &args.concurrency.to_string()])
         .args(["-n", &REQUESTS.to_string()])
+        .args(["-P", &PIPELINE.to_string()])
         .args(["-t", TESTS])
         .arg("--csv")
         .output()
@@ -91,7 +93,7 @@ fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
 }
 
 fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
-    let mut opts = args.spawn_opts(Some(512))?;
+    let mut opts = args.spawn_opts(Some(2 * 1024))?;
     opts.network = Some(NetworkConfig::Tap {
         name: TAP_NAME.to_string(),
     });

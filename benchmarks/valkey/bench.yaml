@@ -9,10 +9,10 @@ app:
 benchmarks:
   - name: valkey
     iterations: 1
-    timeout: 600
+    timeout: 120
     network: true
     params:
-      concurrency: [1, 10, 50, 100]
+      concurrency: [48]
     exclude:
       - {filter: [sev], reason: "not in the Makefile matrix, untested"}
       - {filter: [gramine], reason: "not in the Makefile matrix, untested"}
