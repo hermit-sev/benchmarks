@@ -14,5 +14,4 @@ benchmarks:
     params:
       concurrency: [48]
     exclude:
-      - {filter: [sev], reason: "not in the Makefile matrix, untested"}
       - {filter: [gramine], reason: "not in the Makefile matrix, untested"}
