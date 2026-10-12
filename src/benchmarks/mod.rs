@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 mod hello_world_duration;
 mod lighttpd;
 mod memory_overhead;
+mod network_latency;
 mod network_throughput;
 mod nw_boot;
 mod python;
@@ -54,6 +55,7 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use hello_world_duration::HelloWorldRoundtrip;
     use lighttpd::{Lighttpd100, Lighttpd10k};
     use memory_overhead::MemoryOverhead;
+    use network_latency::NetworkLatency;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
     use nw_boot::NwBoot;
     use python::PythonRoundtrip;
@@ -67,6 +69,7 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
         BenchmarkKind::MemoryOverhead => Ok(vec![MemoryOverhead::run(args)?]),
         BenchmarkKind::NetworkThroughputReceive => Ok(vec![NetworkThroughputReceive::run(args)?]),
         BenchmarkKind::NetworkThroughputSend => Ok(vec![NetworkThroughputSend::run(args)?]),
+        BenchmarkKind::NetworkLatency => Ok(vec![NetworkLatency::run(args)?]),
         BenchmarkKind::NwBoot => Ok(vec![NwBoot::run(args)?]),
         BenchmarkKind::Lighttpd100 => Ok(vec![Lighttpd100::run(args)?]),
         BenchmarkKind::Lighttpd10k => Ok(vec![Lighttpd10k::run(args)?]),
@@ -124,6 +127,8 @@ pub enum BenchmarkKind {
     NetworkThroughputReceive,
     #[value(name = "network-send")]
     NetworkThroughputSend,
+    #[value(name = "network-latency")]
+    NetworkLatency,
     #[value(name = "nw-boot")]
     NwBoot,
     #[value(name = "lighttpd-100")]

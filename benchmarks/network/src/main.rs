@@ -84,6 +84,33 @@ fn receive_bench() -> Result<(), Error> {
     Ok(())
 }
 
+/// Echoes everything received on port 9975 back until the peer closes the connection.
+fn latency_bench() -> Result<(), Error> {
+    let listener = TcpListener::bind("0.0.0.0:9975").unwrap();
+    println!("Waiting for connection...");
+
+    let (mut stream, peer) = listener.accept()?;
+    println!("Got connection from {peer}");
+
+    stream.set_nodelay(true)?;
+
+    let mut buf = vec![0u8; 64];
+    let mut rounds: u64 = 0;
+
+    loop {
+        let n = stream.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        stream.write_all(&buf[..n])?;
+        rounds += 1;
+    }
+
+    println!("Echoed {rounds} messages");
+
+    Ok(())
+}
+
 fn main() {
     #[cfg(feature = "minimal_linux")]
     minimal_linux_setup::prepare().expect("minimal linux setup failed");
@@ -120,6 +147,7 @@ fn main() {
     match testname.as_str() {
         "receive_bench" => receive_bench(),
         "send_bench" => send_bench(&test_argument),
+        "latency_bench" => latency_bench(),
         _ => panic!("test {testname} not found"),
     }
     .unwrap();
