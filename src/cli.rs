@@ -48,20 +48,22 @@ pub fn smoke() -> bool {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// List the benchmark runs matching all filters
+    /// List the benchmark runs matching the filters
     List(ListArgs),
-    /// Build everything the runnable benchmark runs matching all filters need
+    /// Build everything the runnable benchmark runs matching the filters need
     Build {
-        /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+        /// Keywords (`hello`, `uhyve`, `sev`), all of which must match, or run-ID globs
+        /// (`'network-*@firecracker.*'`), any of which must match
         filters: Vec<String>,
 
         /// Only select runs without a result file
         #[arg(long)]
         missing: bool,
     },
-    /// Build and execute the runnable benchmark runs matching all filters
+    /// Build and execute the runnable benchmark runs matching the filters
     Run {
-        /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+        /// Keywords (`hello`, `uhyve`, `sev`), all of which must match, or run-ID globs
+        /// (`'network-*@firecracker.*'`), any of which must match
         filters: Vec<String>,
 
         /// Only select runs without a result file
@@ -77,7 +79,8 @@ pub enum Command {
 
 #[derive(Parser)]
 pub struct ListArgs {
-    /// Keywords (`hello`, `uhyve`, `sev`) or run-ID globs (`'network-*@firecracker.*'`)
+    /// Keywords (`hello`, `uhyve`, `sev`), all of which must match, or run-ID globs
+    /// (`'network-*@firecracker.*'`), any of which must match
     pub filters: Vec<String>,
 
     /// Also list runs that won't run, with the reason

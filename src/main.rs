@@ -125,7 +125,7 @@ fn has_result(config: &Config, entry: &Entry) -> bool {
     config.root.join(paths::result_path(&entry.id)).exists()
 }
 
-/// The runnable entries matching all `filters`, only those without a result if `missing`.
+/// The runnable entries matching `filters`, only those without a result if `missing`.
 fn runnable_entries<'a>(
     config: &'a Config,
     filters: &[String],

@@ -197,7 +197,8 @@ impl fmt::Display for Status<'_> {
     }
 }
 
-/// A command-line filter. A run is selected if it matches all filters.
+/// A command-line filter. A run is selected if it matches all keywords, or any
+/// selector. Keywords and selectors can't be mixed.
 pub enum Filter {
     /// Matches if it equals one of the run's tokens (see [`Config::tokens`]).
     Keyword(String),
@@ -207,10 +208,12 @@ pub enum Filter {
 
 impl Filter {
     /// Parses filter arguments: anything containing `@`, `*` or `?` is a selector,
-    /// everything else a keyword. Fails on keywords that match no run.
+    /// everything else a keyword. Fails on keywords that match no run, and when
+    /// keywords and selectors are mixed.
     pub fn parse_all(config: &Config, args: &[String]) -> Result<Vec<Filter>> {
         let keywords = config.keywords();
-        args.iter()
+        let filters: Vec<Filter> = args
+            .iter()
             .map(|arg| {
                 if arg.contains(['@', '*', '?']) {
                     Ok(Filter::Selector(arg.clone()))
@@ -225,7 +228,15 @@ impl Filter {
                     bail!("unknown keyword `{arg}`")
                 }
             })
-            .collect()
+            .collect::<Result<_>>()?;
+        let selectors = filters
+            .iter()
+            .filter(|f| matches!(f, Filter::Selector(_)))
+            .count();
+        if selectors != 0 && selectors != filters.len() {
+            bail!("keywords and run-ID selectors can't be mixed");
+        }
+        Ok(filters)
     }
 
     fn matches(&self, entry: &Entry) -> bool {
@@ -317,12 +328,19 @@ pub fn build<'a>(config: &'a Config, capabilities: &HashSet<MachineCapability>) 
     entries
 }
 
-/// Keeps the entries matching all filters. Opt-in entries become runnable if a
-/// filter names their platform explicitly.
+/// Keeps the entries matching all keywords or any selector. Opt-in entries
+/// become runnable if a filter names their platform explicitly.
 pub fn select<'a>(entries: Vec<Entry<'a>>, filters: &[Filter]) -> Vec<Entry<'a>> {
+    let has_selectors = filters.iter().any(|f| matches!(f, Filter::Selector(_)));
     entries
         .into_iter()
-        .filter(|entry| filters.iter().all(|f| f.matches(entry)))
+        .filter(|entry| {
+            if has_selectors {
+                filters.iter().any(|f| f.matches(entry))
+            } else {
+                filters.iter().all(|f| f.matches(entry))
+            }
+        })
         .map(|mut entry| {
             if matches!(entry.status, Status::OptIn)
                 && filters.iter().any(|f| f.names_platform(&entry))
