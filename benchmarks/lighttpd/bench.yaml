@@ -11,7 +11,7 @@ benchmarks:
     timeout: 150
     network: true
     params:
-      concurrency: [1, 2, 4, 8]
+      concurrency: [32]
       memory-mib: [1024]
 
   - name: lighttpd-10k
@@ -19,5 +19,5 @@ benchmarks:
     timeout: 150
     network: true
     params:
-     memory-mib: [1024]
-     concurrency: [1, 2, 4, 8]
+      concurrency: [32]
+      memory-mib: [1024]

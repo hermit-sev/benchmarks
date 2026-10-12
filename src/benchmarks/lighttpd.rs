@@ -12,7 +12,7 @@ use crate::result::BenchmarkResult;
 use super::{connect_retry_timeout, Benchmark, HERMIT_IP, TAP_NAME};
 
 const PORT: u16 = 9975;
-const WRK_CONNECTIONS: usize = 100;
+const WRK_CONNECTIONS: usize = 128;
 const WRK_DURATION: &str = "10s";
 const WRK_WARMUP_DURATION: &str = "3s";
 
