@@ -80,8 +80,10 @@ rule rust-app
 
 # Container apps: builds the image from $dockerfile and extracts its /$root into the
 # tree. Always runs (FORCE), as only the container runtime's layer cache knows whether
-# the build context changed. The tree is extracted again only if the image ID changed
-# (or the tree is missing), so the output keeps its mtime otherwise (restat).
+# the build context changed. The tree is extracted again only if the image's layers
+# changed (or the tree is missing), so the output keeps its mtime otherwise (restat).
+# The image ID is not compared, as it can change without the content changing
+# (e.g. docker's provenance attestations).
 # The output is the tree's main binary; `test -e` catches failed extractions (the pipe
 # hides them), and touch updates its mtime, as tar keeps the image's.
 # Variables: runtime (container runtime, maybe with sudo), dockerfile, context (app
@@ -92,7 +94,7 @@ rule rust-app
 # extra (` && (cmp -s <file> <tree>/<name> || (cp <file> <tree> && touch $out))` per
 # extra file).
 rule container
-  command = $prepare ($runtime build --iidfile $tree.iid.new -f $dockerfile -t $tag $flags $context$quiet) && if cmp -s $tree.iid.new $tree.iid && test -e $out; then :; else rm -rf $tree && mkdir -p $tree && $runtime run --rm --entrypoint tar $tag -C /$root -cf - . | tar -C $tree -xf - && test -e $out && touch $out; fi && mv -f $tree.iid.new $tree.iid$extra
+  command = $prepare ($runtime build -f $dockerfile -t $tag $flags $context$quiet) && $runtime image inspect --format '{{json .RootFS.Layers}}' $tag > $tree.iid.new && if cmp -s $tree.iid.new $tree.iid && test -e $out; then :; else rm -rf $tree && mkdir -p $tree && $runtime run --rm --entrypoint tar $tag -C /$root -cf - . | tar -C $tree -xf - && test -e $out && touch $out; fi && mv -f $tree.iid.new $tree.iid$extra
   restat = 1
   pool = heavy
   description = container $out
