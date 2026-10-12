@@ -101,7 +101,13 @@ fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
     opts.ip_addr = Some(HERMIT_IP.into());
 
     match (&opts.guest, args.platform()?) {
-        (GuestImage::HermitImage(_), Platform::UhyveHermit | Platform::QemuHermit) => {
+        (
+            GuestImage::HermitImage(_),
+            Platform::UhyveHermit
+            | Platform::QemuHermit
+            | Platform::QemuMicrovmHermit
+            | Platform::Firecracker,
+        ) => {
             // Hermit lacks IPV6_V6ONLY, so the default `::` listener fails.
             opts.kernel_args = vec![
                 "--".into(),
@@ -111,10 +117,9 @@ fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
                 "0.0.0.0".into(),
             ];
         }
-        (GuestImage::HermitImage(_), _) => bail!(
-            "valkey on {} is unsupported (no PVH image); use uhyve-hermit or qemu-hermit",
-            args.platform
-        ),
+        (GuestImage::HermitImage(_), _) => {
+            bail!("valkey on {} is unsupported for Hermit", args.platform)
+        }
         // The systemd unit in the image starts valkey and configures eth0 from ARG1.
         (GuestImage::LinuxImage { .. }, _) => {
             opts.kernel_args.clear();

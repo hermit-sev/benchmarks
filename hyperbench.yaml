@@ -63,6 +63,12 @@ libhermit:
   sev-uhyve:
     features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
                virtio-fs, virtio-net, virtio-vsock, amd-sev]
+  # MMIO virtio, no pci.
+  pvh:
+    features: [pvh, newlib, mman, fsgsbase, kernel-stack, smp, tcp, virtio-net]
+  # Linux boot protocol (SEVeriFast direct boot), MMIO virtio (linux-boot excludes pci).
+  severifast:
+    features: [linux-boot, amd-sev, newlib, mman, fsgsbase, kernel-stack, tcp, virtio-net]
 
 # Artifacts with a hand-written recipe. `{output}` is build/<name>.
 custom:
@@ -101,8 +107,12 @@ flavors:
       pvh:
         features: [hermit/pvh]
         rustc-args: [-Crelocation-model=static]
+        container: hermit-pvh
+        libhermit: pvh
       severifast:
         features: [hermit/linux-boot, hermit/amd-sev]
+        container: hermit
+        libhermit: severifast
   linux:
     flavors:
       gnu:
