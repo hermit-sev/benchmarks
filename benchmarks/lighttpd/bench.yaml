@@ -12,14 +12,12 @@ benchmarks:
     network: true
     params:
       concurrency: [1, 2, 4, 8]
-    exclude:
-      - {filter: [sev], reason: "not in the Makefile matrix, untested"}
+      memory-mib: [1024]
 
   - name: lighttpd-10k
     iterations: 1
     timeout: 150
     network: true
     params:
-      concurrency: [1, 2, 4, 8]
-    exclude:
-      - {filter: [sev], reason: "not in the Makefile matrix, untested"}
+     memory-mib: [1024]
+     concurrency: [1, 2, 4, 8]
