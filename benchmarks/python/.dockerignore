@@ -6,3 +6,18 @@ libhermit-pvh/
 # Build outputs and docker extract dirs
 hermit-rs/kernel/target/
 python-root*/
+
+# Source trees: parts not needed for the build
+**/.git
+**/.github
+python/.azure-pipelines/
+python/Doc/
+python/Lib/test/
+python/Mac/
+python/PC/
+python/PCbuild/
+numpy/benchmarks/
+numpy/branding/
+numpy/doc/
+numpy/numpy/**/tests/
+numpy/vendored-meson/
