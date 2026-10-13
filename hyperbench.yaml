@@ -59,10 +59,10 @@ linux-kernels:
 libhermit:
   uhyve:
     features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
-               virtio-fs, virtio-net, virtio-vsock]
+               virtio-fs, virtio-net, virtio-vsock, initramfs]
   sev-uhyve:
     features: [uhyve, newlib, mman, acpi, fsgsbase, kernel-stack, pci-ids, pci, smp, tcp,
-               virtio-fs, virtio-net, virtio-vsock, amd-sev]
+               virtio-fs, virtio-net, virtio-vsock, amd-sev, initramfs]
   # MMIO virtio, no pci.
   pvh:
     features: [pvh, newlib, mman, fsgsbase, kernel-stack, smp, tcp, virtio-net]
@@ -148,12 +148,12 @@ hypervisors:
     platforms:
       hermit:
         harness-platform: uhyve-hermit
-        image: {kind: elf, flavor: hermit.uhyve, arg: hermit-image}
+        image: {kind: hermit-image, flavor: hermit.uhyve, arg: hermit-image}
         provides: [app-folder]
 
       hermit.sev:
         harness-platform: uhyve-hermit
-        image: {kind: elf, flavor: hermit.uhyve-sev, arg: hermit-image}
+        image: {kind: hermit-image, flavor: hermit.uhyve-sev, arg: hermit-image}
         provides: [app-folder]
         requires: [sev-snp]
         sev: true

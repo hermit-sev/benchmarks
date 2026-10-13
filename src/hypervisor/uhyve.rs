@@ -29,6 +29,7 @@ impl HypervisorBackend for UhyveBackend {
                 cmd.arg("-c").arg(opts.nr_cpus.to_string());
                 cmd.arg("--file-isolation=none");
                 cmd.arg("--no-aslr");
+                cmd.arg("--hermit-image-mode").arg("internal");
                 if opts.sev {
                     cmd.arg("--sev");
                 }

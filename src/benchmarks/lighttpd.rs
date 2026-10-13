@@ -109,11 +109,8 @@ fn lighttpd_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
 
     match (&opts.guest, args.platform()?) {
         (GuestImage::HermitImage(_), Platform::UhyveHermit | Platform::QemuHermit) => {
-            let host_dir = args
-                .app_folder_host
-                .clone()
-                .context("--app-folder-host (lighttpd root tree) is required")?;
-            opts.app_folder = Some(AppFolderMount {
+            // Without a host tree, the Hermit image contains /lighttpd-root.
+            opts.app_folder = args.app_folder_host.clone().map(|host_dir| AppFolderMount {
                 host_dir,
                 guest_dir: "/lighttpd-root".into(),
                 virtiofs_tag: Some("lighttpd-root".into()),

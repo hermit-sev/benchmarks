@@ -118,6 +118,11 @@ rule rust-initrd
 rule app-folder-initrd
   command = bash scripts/build-app-folder-minimal-initrd.sh $shim $tree $out $mount
   description = image $out
+# Hermit image with a container app's tree at /$mount, booting $kernel (relative to the tree).
+# Variables: tree, mount, kernel.
+rule hermit-image
+  command = bash scripts/build-hermit-image.sh $tree $mount $kernel $out
+  description = image $out
 
 # Hand-written recipes from the `custom` section, placeholders already substituted.
 rule custom

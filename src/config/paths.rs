@@ -83,6 +83,10 @@ pub fn image_path(app: &App, image: &Image, flavor: &Flavor) -> PathBuf {
         ImageKind::UbuntuQcow2 => dir.join(format!("ubuntu-{}.qcow2", service_stem())),
         ImageKind::UbuntuRaw => dir.join(format!("ubuntu-{}.raw", service_stem())),
         ImageKind::MinimalInitrd => dir.join("initrd.img"),
+        ImageKind::HermitImage => match app.kind {
+            AppKind::Rust => rust_app_path(&app.name, &image.flavor),
+            AppKind::Container => dir.join(format!("{}.hermit", app.name)),
+        },
     }
 }
 

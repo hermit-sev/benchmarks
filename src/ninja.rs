@@ -28,6 +28,7 @@ const BENCH_TARGET_DIR: &str = "benchmarks/target";
 const VIRT_CUSTOMIZE: &str = "scripts/virt-customize.sh";
 const APP_FOLDER_INITRD: &str = "scripts/build-app-folder-minimal-initrd.sh";
 const STAGE_APP_FOLDER: &str = "scripts/stage-app-folder-initrd.sh";
+const HERMIT_IMAGE: &str = "scripts/build-hermit-image.sh";
 const FORCE: &str = "FORCE";
 
 /// A generated ninja file and the outputs it can build.
@@ -385,6 +386,11 @@ impl Buildable for App {
                 ImageKind::MinimalInitrd => {
                     statements.push(initrd(config, self, image, &image_path, payload))
                 }
+                ImageKind::HermitImage => {
+                    if let Payload::Tree { dir, binary } = payload {
+                        statements.push(hermit_image(self, &image_path, dir, binary));
+                    }
+                }
             }
 
             for artifact in platform.artifacts.values() {
@@ -633,6 +639,27 @@ fn initrd(
                 ],
             }
         }
+    }
+}
+
+/// Build statement for `out`, a Hermit image of a container app's tree that boots the
+/// app's binary.
+fn hermit_image(app: &App, out: &Path, dir: PathBuf, binary: PathBuf) -> BuildStatement {
+    let mount = app
+        .guest_mount
+        .as_deref()
+        .expect("container apps have a guest-mount");
+    let kernel = app.binary.as_deref().expect("container apps have a binary");
+    BuildStatement {
+        rule: "hermit-image",
+        outputs: vec![out.to_path_buf()],
+        inputs: vec![binary],
+        vars: vec![
+            ("tree", display(&dir)),
+            ("mount", mount.to_string()),
+            ("kernel", kernel.to_string()),
+        ],
+        implicit: vec![PathBuf::from(HERMIT_IMAGE)],
     }
 }
 

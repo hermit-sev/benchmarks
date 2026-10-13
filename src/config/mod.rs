@@ -213,6 +213,8 @@ pub enum ImageKind {
     UbuntuQcow2,
     UbuntuRaw,
     MinimalInitrd,
+    /// Container apps are packaged with their tree, rust apps run as plain elf.
+    HermitImage,
 }
 
 #[derive(Debug, Deserialize)]
@@ -716,7 +718,7 @@ impl Config {
                     .context("minimal-initrd images need an `init-shim`")?;
                 self.check_ref(shim)?;
             }
-            ImageKind::Elf => {}
+            ImageKind::Elf | ImageKind::HermitImage => {}
         }
         for artifact in platform.artifacts.values() {
             match artifact {
