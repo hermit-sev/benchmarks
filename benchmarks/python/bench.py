@@ -309,7 +309,7 @@ class MatmulStrided(Benchmark):
         return np.matmul(self.a1, self.a2)
 
 
-STRESS_DURATION = 0.1
+STRESS_OPERATIONS = 21000
 
 BENCHES = [
     LinalgSmallArrays(),
@@ -382,17 +382,13 @@ def prepare_work(work):
         _ensure_setup(bench, params, prepared)
 
 
-def run_stress(work, duration=STRESS_DURATION):
+def run_stress(work, operations=STRESS_OPERATIONS):
     t0 = time.perf_counter()
-    ops = 0
-    i = 0
     n = len(work)
-    while time.perf_counter() - t0 < duration:
+    for i in range(operations):
         bench, method, params = work[i % n]
         _invoke(method, params)
-        ops += 1
-        i += 1
-    return time.perf_counter() - t0, ops
+    return time.perf_counter() - t0, operations
 
 
 work = _build_work_items()
