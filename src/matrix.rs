@@ -71,19 +71,19 @@ impl Entry<'_> {
         let flavor = &config.flavors[&platform.image.flavor];
         let hypervisor = &config.hypervisors[&platform.hypervisor];
 
-        let memory_mib = benchmark.params.memory_mib.as_ref().map(|sizes| {
-            sizes
-                .iter()
-                .copied()
-                .filter(|&size| size >= platform.min_memory_mib)
-                .collect()
-        });
+        let memory_mib = benchmark
+            .memory_mib
+            .iter()
+            .copied()
+            .filter(|&size| size >= platform.min_memory_mib)
+            .collect();
         let mut args = RunArgs {
             platform: platform.harness_platform.clone(),
             benchmark: BenchmarkKind::from_str(self.benchmark, false)
                 .map_err(anyhow::Error::msg)?,
             iterations: benchmark.iterations,
             memory_mib,
+            cpus: benchmark.cpus.clone(),
             out_file: paths::result_path(&self.id),
             hermit_image: None,
             gramine_executable: None,

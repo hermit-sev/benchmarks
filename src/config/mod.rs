@@ -329,6 +329,12 @@ pub struct Benchmark {
     pub iterations: usize,
     /// Seconds.
     pub timeout: u64,
+    /// Guest memory; a list runs each size.
+    #[serde(deserialize_with = "one_or_many")]
+    pub memory_mib: Vec<u32>,
+    /// Guest vCPUs; a list runs each count.
+    #[serde(deserialize_with = "one_or_many")]
+    pub cpus: Vec<usize>,
     #[serde(default)]
     pub network: bool,
     #[serde(default)]
@@ -342,7 +348,6 @@ pub struct Benchmark {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Params {
-    pub memory_mib: Option<Vec<u32>>,
     pub concurrency: Option<Vec<usize>>,
 }
 
@@ -459,6 +464,24 @@ where
     T: Default + Deserialize<'de>,
 {
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+/// Accepts a single value or a list.
+fn one_or_many<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany<T> {
+        One(T),
+        Many(Vec<T>),
+    }
+    Ok(match OneOrMany::deserialize(deserializer)? {
+        OneOrMany::One(value) => vec![value],
+        OneOrMany::Many(values) => values,
+    })
 }
 
 /// Inserts `value`, failing if `key` is already present. `what` names the entity in the error.

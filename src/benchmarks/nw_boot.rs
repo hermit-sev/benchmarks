@@ -75,7 +75,7 @@ impl Benchmark for NwBoot {
 }
 
 fn nw_boot_spawn_opts(args: &BenchArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
-    let mut opts = args.spawn_opts(Some(256))?;
+    let mut opts = args.spawn_opts()?;
     opts.kernel_args = kernel_args;
     opts.capture_guest_output = false;
     Ok(opts)

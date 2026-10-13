@@ -115,7 +115,7 @@ impl Benchmark for NetworkThroughputSend {
 }
 
 pub(super) fn network_spawn_opts(args: &BenchArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
-    let mut opts = args.spawn_opts(Some(256))?;
+    let mut opts = args.spawn_opts()?;
     opts.network = Some(NetworkConfig::Tap {
         name: TAP_NAME.to_string(),
     });

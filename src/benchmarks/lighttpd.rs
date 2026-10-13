@@ -102,7 +102,7 @@ fn wrk(url: &str, threads: usize, duration: &str) -> Result<f64> {
 }
 
 fn lighttpd_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
-    let mut opts = args.spawn_opts(Some(256))?;
+    let mut opts = args.spawn_opts()?;
     opts.network = Some(NetworkConfig::Tap {
         name: TAP_NAME.to_string(),
     });
@@ -133,10 +133,6 @@ fn lighttpd_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
         ),
         // The systemd unit in the image starts lighttpd and configures eth0 from ARG1.
         (GuestImage::LinuxImage { .. }, _) => {
-            if args.memory_mib.is_none() {
-                // Override memory only if not overwritten by user
-                opts.memory_mb = 1024;
-            }
             opts.app_folder = None;
             opts.ip_addr = Some(HERMIT_IP.into());
             opts.kernel_args.clear();

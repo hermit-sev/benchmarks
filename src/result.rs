@@ -25,6 +25,8 @@ pub struct BenchmarkResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mib: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub p50: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub p99: Option<f64>,
@@ -114,6 +116,7 @@ impl BenchmarkResult {
             },
             concurrency,
             memory_mib: None,
+            cpus: None,
             p50: None,
             p99: None,
             boxplot: None,

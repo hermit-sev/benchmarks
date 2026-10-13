@@ -164,28 +164,24 @@ fn build_artifacts(config: &Config, entries: &[Entry]) -> anyhow::Result<()> {
 fn run_benchmark(args: &RunArgs) -> anyhow::Result<()> {
     pin_process_to_host_cpus()?;
     let concurrency_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
-    let memory = args.memory_mib.clone().unwrap_or_else(|| vec![]);
 
     let parameters = concurrency_values.iter().flat_map(|&concurrency| {
-        if memory.is_empty() {
-            vec![(concurrency, None)]
-        } else {
-            memory.iter().map(|&mem| (concurrency, Some(mem))).collect()
-        }
+        args.memory_mib.iter().flat_map(move |&mem| {
+            args.cpus.iter().map(move |&cpus| (concurrency, mem, cpus))
+        })
     });
 
     let mut results = Vec::new();
-    for (concurrency, memory) in parameters {
-        let bench_args = BenchArgs::from_run_args(args, concurrency, memory);
-        if let Some(mem) = memory {
-            let min = bench_args.spawn_opts(None)?.guest.min_memory_mb();
-            if mem < min {
-                println!("skipping {mem} MiB: guest needs at least {min} MiB");
-                continue;
-            }
+    for (concurrency, memory, cpus) in parameters {
+        let bench_args = BenchArgs::from_run_args(args, concurrency, memory, cpus);
+        let min = bench_args.spawn_opts()?.guest.min_memory_mb();
+        if memory < min {
+            println!("skipping {memory} MiB: guest needs at least {min} MiB");
+            continue;
         }
         for mut result in benchmarks::run(&bench_args)? {
-            result.memory_mib = memory;
+            result.memory_mib = Some(memory);
+            result.cpus = Some(cpus);
             results.push(result);
         }
     }

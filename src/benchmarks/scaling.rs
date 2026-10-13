@@ -25,7 +25,7 @@ impl Benchmark for Scaling {
         }
 
         let backend = args.backend()?;
-        let opts = args.spawn_opts(None)?;
+        let opts = args.spawn_opts()?;
 
         let name = Self::criterion_name(&args.platform, Some(concurrency));
         let samples = criterion_runner::measure_time(&name, args.iterations, || {

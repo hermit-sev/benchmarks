@@ -99,7 +99,8 @@ pub struct RunArgs {
     pub platform: String,
     pub benchmark: BenchmarkKind,
     pub iterations: usize,
-    pub memory_mib: Option<Vec<u32>>,
+    pub memory_mib: Vec<u32>,
+    pub cpus: Vec<usize>,
     pub out_file: PathBuf,
     pub hermit_image: Option<PathBuf>,
     pub gramine_executable: Option<PathBuf>,
@@ -138,12 +139,13 @@ pub struct BenchArgs {
     pub kernel_hash: Option<PathBuf>,
     pub initrd_hash: Option<PathBuf>,
     pub concurrency: usize,
-    pub memory_mib: Option<u32>,
+    pub memory_mib: u32,
+    pub cpus: usize,
     pub sev: bool,
 }
 
 impl BenchArgs {
-    pub fn from_run_args(run: &RunArgs, concurrency: usize, memory_mib: Option<u32>) -> Self {
+    pub fn from_run_args(run: &RunArgs, concurrency: usize, memory_mib: u32, cpus: usize) -> Self {
         Self {
             platform: run.platform.clone(),
             benchmark: run.benchmark,
@@ -160,6 +162,7 @@ impl BenchArgs {
             initrd_hash: run.initrd_hash.clone(),
             gramine_executable: run.gramine_executable.clone(),
             memory_mib,
+            cpus,
             concurrency,
         }
     }
@@ -168,7 +171,7 @@ impl BenchArgs {
         Platform::parse(&self.platform)
     }
 
-    pub(crate) fn spawn_opts(&self, default_mem: Option<u32>) -> Result<SpawnOpts> {
+    pub(crate) fn spawn_opts(&self) -> Result<SpawnOpts> {
         let guest = if let Some(path) = &self.hermit_image {
             GuestImage::HermitImage(path.clone())
         } else if let Some(path) = &self.gramine_executable {
@@ -214,8 +217,8 @@ impl BenchArgs {
 
         Ok(SpawnOpts {
             hypervisor_bin: self.hypervisor_bin.clone(),
-            nr_cpus: 1,
-            memory_mb: self.memory_mib.or(default_mem).unwrap_or(256),
+            nr_cpus: self.cpus,
+            memory_mb: self.memory_mib,
             guest,
             loader: self.loader.clone(),
             network: None,
@@ -232,7 +235,7 @@ impl BenchArgs {
 
     pub(crate) fn backend(&self) -> Result<Box<dyn HypervisorBackend>> {
         let platform = self.platform()?;
-        let opts = self.spawn_opts(None)?;
+        let opts = self.spawn_opts()?;
         from_platform(platform, &opts)
     }
 }

@@ -93,7 +93,7 @@ fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
 }
 
 fn valkey_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
-    let mut opts = args.spawn_opts(Some(2 * 1024))?;
+    let mut opts = args.spawn_opts()?;
     opts.network = Some(NetworkConfig::Tap {
         name: TAP_NAME.to_string(),
     });

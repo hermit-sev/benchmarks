@@ -9,14 +9,20 @@ benchmarks:
   - name: network-send
     iterations: 25
     timeout: 300
+    memory-mib: 256
+    cpus: 1
     network: true
 
   - name: network-receive
     iterations: 25
     timeout: 300
+    memory-mib: 256
+    cpus: 1
     network: true
 
   - name: network-latency
     iterations: 25
     timeout: 300
+    memory-mib: 256
+    cpus: 1
     network: true

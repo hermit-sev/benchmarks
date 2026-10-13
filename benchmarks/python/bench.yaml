@@ -10,5 +10,7 @@ benchmarks:
   - name: python
     iterations: 25
     timeout: 600
+    memory-mib: 1024
+    cpus: 1
     exclude:
       - {filter: [sev], reason: "not in the Makefile matrix, untested"}

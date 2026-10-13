@@ -9,15 +9,17 @@ benchmarks:
   - name: lighttpd-100
     iterations: 1
     timeout: 150
+    memory-mib: 1024
+    cpus: 1
     network: true
     params:
       concurrency: [32]
-      memory-mib: [1024]
 
   - name: lighttpd-10k
     iterations: 1
     timeout: 150
+    memory-mib: 1024
+    cpus: 1
     network: true
     params:
       concurrency: [32]
-      memory-mib: [1024]

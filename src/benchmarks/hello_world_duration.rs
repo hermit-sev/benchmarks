@@ -18,7 +18,7 @@ impl Benchmark for HelloWorldRoundtrip {
             anyhow::bail!("hello benchmark only supports --concurrency 1");
         }
         let backend = args.backend()?;
-        let mut opts = args.spawn_opts(Some(256))?;
+        let mut opts = args.spawn_opts()?;
         opts.capture_guest_output = true;
 
         let name = format!(
