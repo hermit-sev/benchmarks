@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
@@ -313,8 +313,21 @@ impl VmProcess {
 
     /// Terminate a long-running guest (e.g. a server) and reap it.
     pub fn kill(mut self) -> Result<()> {
+        const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+
         if let VmProcess::Process { child, .. } = &mut self {
-            child.kill().context("kill guest process")?;
+            let pid = nix::unistd::Pid::from_raw(child.id() as i32);
+            if nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGINT).is_ok() {
+                let deadline = Instant::now() + STOP_TIMEOUT;
+                while child.try_wait().context("poll guest process")?.is_none()
+                    && Instant::now() < deadline
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            if child.try_wait().context("poll guest process")?.is_none() {
+                child.kill().context("kill guest process")?;
+            }
         }
         self.wait().map(|_| ())
     }

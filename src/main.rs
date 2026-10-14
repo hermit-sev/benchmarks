@@ -166,9 +166,9 @@ fn run_benchmark(args: &RunArgs) -> anyhow::Result<()> {
     let concurrency_values: Vec<usize> = args.concurrency.clone().unwrap_or_else(|| vec![1]);
 
     let parameters = concurrency_values.iter().flat_map(|&concurrency| {
-        args.memory_mib.iter().flat_map(move |&mem| {
-            args.cpus.iter().map(move |&cpus| (concurrency, mem, cpus))
-        })
+        args.memory_mib
+            .iter()
+            .flat_map(move |&mem| args.cpus.iter().map(move |&cpus| (concurrency, mem, cpus)))
     });
 
     let mut results = Vec::new();
