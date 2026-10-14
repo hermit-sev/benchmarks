@@ -1,0 +1,32 @@
+--- a/init/main.c	2026-10-14 10:12:20.851760927 +0000
++++ b/init/main.c	2026-10-14 10:12:31.371412355 +0000
+@@ -1003,12 +1003,21 @@
+ 		pr_notice("%s%s\n", KERNEL_CMDLINE_PREFIX, cmdline);
+ }
+ 
++/* Boot timing marker, traced on the host as a write to port 0xe9. */
++static __always_inline void timing_marker(u8 code)
++{
++#ifdef CONFIG_X86
++	outb(code, 0xe9);
++#endif
++}
++
+ asmlinkage __visible __init __no_sanitize_address __noreturn __no_stack_protector
+ void start_kernel(void)
+ {
+ 	char *command_line;
+ 	char *after_dashes;
+ 
++	timing_marker(0x20);
+ 	set_task_stack_end_magic(&init_task);
+ 	smp_setup_processor_id();
+ 	debug_objects_early_init();
+@@ -1603,6 +1612,7 @@
+ 
+ 	do_sysctl_args();
+ 
++	timing_marker(0x21);
+ 	if (ramdisk_execute_command) {
+ 		ret = run_init_process(ramdisk_execute_command);
+ 		if (!ret)

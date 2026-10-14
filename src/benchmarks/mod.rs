@@ -12,6 +12,7 @@ mod memory_overhead;
 mod network_latency;
 mod network_throughput;
 mod nw_boot;
+mod phases;
 mod python;
 mod scaling;
 mod valkey;
@@ -58,13 +59,16 @@ pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
     use network_latency::NetworkLatency;
     use network_throughput::{NetworkThroughputReceive, NetworkThroughputSend};
     use nw_boot::NwBoot;
+    use phases::{HelloPhases, PythonPhases};
     use python::PythonRoundtrip;
     use scaling::Scaling;
     use valkey::Valkey;
 
     match args.benchmark {
         BenchmarkKind::HelloWorldRoundtrip => Ok(vec![HelloWorldRoundtrip::run(args)?]),
+        BenchmarkKind::HelloPhases => Ok(vec![HelloPhases::run(args)?]),
         BenchmarkKind::PythonRoundtrip => Ok(vec![PythonRoundtrip::run(args)?]),
+        BenchmarkKind::PythonPhases => Ok(vec![PythonPhases::run(args)?]),
         BenchmarkKind::Scaling => Ok(vec![Scaling::run(args)?]),
         BenchmarkKind::MemoryOverhead => Ok(vec![MemoryOverhead::run(args)?]),
         BenchmarkKind::NetworkThroughputReceive => Ok(vec![NetworkThroughputReceive::run(args)?]),
@@ -118,8 +122,12 @@ pub(crate) fn criterion_name(
 pub enum BenchmarkKind {
     #[value(name = "hello")]
     HelloWorldRoundtrip,
+    #[value(name = "hello-phases")]
+    HelloPhases,
     #[value(name = "python")]
     PythonRoundtrip,
+    #[value(name = "python-phases")]
+    PythonPhases,
     Scaling,
     #[value(name = "memory-overhead")]
     MemoryOverhead,

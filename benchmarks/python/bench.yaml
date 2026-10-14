@@ -14,3 +14,13 @@ benchmarks:
     cpus: 1
     exclude:
       - {filter: [sev], reason: "not in the Makefile matrix, untested"}
+
+  # python with each VM traced (bpftrace via `sudo -n`), reporting boot/run phases.
+  - name: python-phases
+    iterations: 10
+    timeout: 600
+    memory-mib: 512
+    cpus: 1
+    exclude:
+      - {filter: [uhyve.hermit.snapshot], reason: "in-process VMM can't be traced"}
+      - {filter: [linux-ubuntu], reason: "distro kernel without timing markers"}

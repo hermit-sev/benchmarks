@@ -10,5 +10,6 @@ qemu-microvm = ["helpers/qemu-microvm"]
 minimal_linux = ["dep:minimal-linux-setup"]
 
 [dependencies]
+libc = "0.2"
 helpers = { path = "../../benchmarks/helpers", optional = true }
 minimal-linux-setup = { path = "../minimal-linux-setup", optional = true }

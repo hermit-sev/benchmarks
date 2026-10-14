@@ -24,9 +24,10 @@ rule fetch-exec
   description = fetch $out
 
 # Unpacks an archive into the output directory, dropping the archive's top-level
-# directory. The final touch updates the directory's mtime for ninja.
+# directory, and applies the patches. The final touch updates the directory's mtime
+# for ninja. Variables: url, patches (space-separated, may be empty).
 rule fetch-extract
-  command = wget -q -O $out.tar $url && rm -rf $out && mkdir -p $out && tar -xf $out.tar --strip-components=1 -C $out && rm $out.tar && touch $out
+  command = wget -q -O $out.tar $url && rm -rf $out && mkdir -p $out && tar -xf $out.tar --strip-components=1 -C $out && rm $out.tar && for p in $patches; do patch -s -p1 -d $out < $$p || exit 1; done && touch $out
   description = fetch $out
 
 # Toolchains install outside the repo; the output is only a stamp file.

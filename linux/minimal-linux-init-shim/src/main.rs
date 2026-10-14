@@ -25,7 +25,11 @@ fn main() {
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
 
-    match cmd.status() {
+    timing_marker(0x30);
+    let status = cmd.status();
+    timing_marker(0x31);
+
+    match status {
         Ok(status) => {
             if !status.success() {
                 eprintln!("[minimal-linux-init-shim] {program} exited with {status}");
@@ -41,6 +45,16 @@ fn main() {
 
     #[cfg(not(feature = "application-shutdown"))]
     std::process::exit(1);
+}
+
+/// Writes a boot timing marker to port 0xe9, traced on the host. Needs root.
+fn timing_marker(code: u8) {
+    const PORT: u16 = 0xe9;
+    unsafe {
+        if libc::ioperm(PORT.into(), 1, 1) == 0 {
+            core::arch::asm!("out dx, al", in("dx") PORT, in("al") code, options(nomem, nostack, preserves_flags));
+        }
+    }
 }
 
 fn workload_argv() -> Vec<String> {

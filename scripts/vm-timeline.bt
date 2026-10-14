@@ -1,0 +1,48 @@
+// Usage: sudo bpftrace vm-timeline.bt <parent-pid>
+//   Traces all processes exec'd by <parent-pid> after the trace started, including all
+//   their threads, and exits when <parent-pid> exits.
+// Output: one line per event, `<ns> <pid> <event> [args]`, timestamps in CLOCK_MONOTONIC ns:
+//   exec | create_vm | entry (first kvm_entry) | serial (first write to 0x3f8) | exit
+//   marker <value>                 (write to the timing marker port 0xe9)
+//   event <gpa>                     (uhyve v2 `Event` hypercall; identified by order)
+
+tracepoint:sched:sched_process_exec /curtask->real_parent->tgid == $1/ {
+    @vmm[pid] = 1;
+    printf("%llu %d exec\n", nsecs, pid);
+}
+
+kprobe:kvm_create_vm /@vmm[pid]/ {
+    printf("%llu %d create_vm\n", nsecs, pid);
+}
+
+tracepoint:kvm:kvm_entry /@vmm[pid] && !@entered[pid]/ {
+    @entered[pid] = 1;
+    printf("%llu %d entry\n", nsecs, pid);
+}
+
+tracepoint:kvm:kvm_pio /@vmm[pid] && args.rw && args.port == 0xe9/ {
+    printf("%llu %d marker 0x%x\n", nsecs, pid, args.val);
+}
+
+tracepoint:kvm:kvm_pio /@vmm[pid] && args.rw && args.port == 0x3f8 && !@serial_seen[pid]/ {
+    @serial_seen[pid] = 1;
+    printf("%llu %d serial\n", nsecs, pid);
+}
+
+tracepoint:kvm:kvm_mmio /@vmm[pid] && args.type == 2 && args.gpa == 0x1500/ {
+    printf("%llu %d event 0x%llx\n", nsecs, pid, args.val);
+}
+
+tracepoint:sched:sched_process_exit /@vmm[pid] && pid == tid/ {
+    printf("%llu %d exit\n", nsecs, pid);
+}
+
+tracepoint:sched:sched_process_exit /pid == $1 && pid == tid/ {
+    exit();
+}
+
+END {
+    clear(@vmm);
+    clear(@entered);
+    clear(@serial_seen);
+}

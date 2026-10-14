@@ -11,7 +11,10 @@ downloads:
   ubuntu-base:        {url: "https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img"}
   ubuntu-vmlinuz:     {url: "https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-vmlinuz-generic"}
   ubuntu-initramfs:   {url: "https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-initrd-generic"}
-  linux-src:          {url: "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz", extract: true}
+  linux-src:
+    url: "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.9.tar.xz"
+    extract: true
+    patches: [linux/patches/timing-markers.patch]
 
 toolchains:
   rust-std-hermit:

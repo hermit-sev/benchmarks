@@ -3,6 +3,7 @@ use std::path::Path;
 
 use anyhow::Context;
 use chrono::Utc;
+use indexmap::IndexMap;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -32,6 +33,29 @@ pub struct BenchmarkResult {
     pub p99: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boxplot: Option<BoxplotStats>,
+    /// Boot/run phases in seconds, in boot order. Only for traced benchmarks.
+    #[serde(skip_serializing_if = "IndexMap::is_empty")]
+    pub phases: IndexMap<String, PhaseStats>,
+}
+
+/// Samples of one phase, one per iteration.
+#[derive(Debug, Serialize)]
+pub struct PhaseStats {
+    pub samples: Vec<f64>,
+    pub mean: f64,
+    pub stddev: f64,
+}
+
+impl PhaseStats {
+    pub fn from_samples(samples: Vec<f64>) -> Self {
+        let mean = mean(&samples);
+        let stddev = sample_stddev(&samples, mean);
+        Self {
+            samples,
+            mean,
+            stddev,
+        }
+    }
 }
 
 /// Summary of a distribution for drawing a boxplot. Whiskers follow Tukey's
@@ -96,11 +120,7 @@ impl BenchmarkResult {
         samples: Vec<f64>,
         concurrency: Option<usize>,
     ) -> Self {
-        let mean = if samples.is_empty() {
-            0.0
-        } else {
-            samples.iter().sum::<f64>() / samples.len() as f64
-        };
+        let mean = mean(&samples);
         let stddev = sample_stddev(&samples, mean);
 
         Self {
@@ -120,7 +140,16 @@ impl BenchmarkResult {
             p50: None,
             p99: None,
             boxplot: None,
+            phases: IndexMap::new(),
         }
+    }
+}
+
+fn mean(samples: &[f64]) -> f64 {
+    if samples.is_empty() {
+        0.0
+    } else {
+        samples.iter().sum::<f64>() / samples.len() as f64
     }
 }
 

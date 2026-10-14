@@ -141,11 +141,13 @@ impl UhyveSnapshotBackend {
 
 impl HypervisorBackend for UhyveSnapshotBackend {
     fn spawn(&self, opts: &SpawnOpts) -> Result<SpawnResult> {
+        let vmm_spawn_ns = crate::vmtrace::monotonic_ns();
         let vmm_spawn_start = Instant::now();
         let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts);
         Ok(SpawnResult {
             vm: VmProcess::Thread(handle),
             vmm_spawn_start,
+            vmm_spawn_ns,
         })
     }
 
@@ -156,11 +158,13 @@ impl HypervisorBackend for UhyveSnapshotBackend {
 
         let mut spawns = Vec::with_capacity(concurrency);
         for _ in 0..concurrency {
+            let vmm_spawn_ns = crate::vmtrace::monotonic_ns();
             let vmm_spawn_start = Instant::now();
             let handle = spawn_restore_thread(Arc::clone(&self.snapshot), opts);
             spawns.push(SpawnResult {
                 vm: VmProcess::Thread(handle),
                 vmm_spawn_start,
+                vmm_spawn_ns,
             });
         }
 

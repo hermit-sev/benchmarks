@@ -51,7 +51,7 @@ impl Benchmark for PythonRoundtrip {
     }
 }
 
-fn python_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
+pub(super) fn python_spawn_opts(args: &BenchArgs) -> Result<SpawnOpts> {
     let platform = args.platform()?;
     let mut opts = args.spawn_opts()?;
     opts.capture_guest_output = true;

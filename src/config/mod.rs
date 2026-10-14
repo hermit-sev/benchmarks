@@ -57,6 +57,9 @@ pub struct Download {
     pub exec: bool,
     #[serde(default)]
     pub extract: bool,
+    /// Applied with `patch -p1` after extracting.
+    #[serde(default)]
+    pub patches: Vec<PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -610,6 +613,12 @@ impl Config {
     /// and fields required only for some kinds are present.
     /// Errors name the offending entity, e.g. "platform `qemu.hermit`".
     fn validate(&self) -> Result<()> {
+        for (name, download) in &self.downloads {
+            ensure!(
+                download.extract || download.patches.is_empty(),
+                "download `{name}`: patches need `extract: true`"
+            );
+        }
         for (name, krate) in &self.crates {
             self.check_refs(&krate.requires)
                 .with_context(|| format!("crate `{name}`"))?;

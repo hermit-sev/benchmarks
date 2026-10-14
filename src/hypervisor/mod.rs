@@ -194,6 +194,8 @@ pub struct SpawnResult {
     pub vm: VmProcess,
     /// Timestamp immediately before VMM instantiation (`cmd.spawn` / `from_snapshot`).
     pub vmm_spawn_start: Instant,
+    /// `vmm_spawn_start` as `CLOCK_MONOTONIC` nanoseconds, the clock of [`crate::vmtrace`].
+    pub vmm_spawn_ns: u64,
 }
 
 pub enum VmProcess {
@@ -248,6 +250,7 @@ pub(crate) fn spawn_vm(mut cmd: Command, capture_guest_output: bool) -> Result<S
         Stdio::null()
     });
 
+    let vmm_spawn_ns = crate::vmtrace::monotonic_ns();
     let vmm_spawn_start = Instant::now();
     let mut child = cmd.spawn()?;
     let stdout = child.stdout.take().map(forward_output);
@@ -255,6 +258,7 @@ pub(crate) fn spawn_vm(mut cmd: Command, capture_guest_output: bool) -> Result<S
     Ok(SpawnResult {
         vm: VmProcess::Process { child, stdout },
         vmm_spawn_start,
+        vmm_spawn_ns,
     })
 }
 

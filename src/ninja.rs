@@ -163,10 +163,12 @@ impl Buildable for Download {
             (false, true) => "fetch-exec",
             (false, false) => "fetch",
         };
+        let patches: Vec<String> = self.patches.iter().map(|p| display(p)).collect();
         vec![BuildStatement {
             rule,
             outputs: vec![artifact(config, &format!("download.{name}"))],
-            vars: vec![("url", self.url.clone())],
+            implicit: self.patches.clone(),
+            vars: vec![("url", self.url.clone()), ("patches", patches.join(" "))],
             ..Default::default()
         }]
     }

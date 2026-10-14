@@ -8,6 +8,7 @@ mod matrix;
 mod ninja;
 mod result;
 mod runner;
+mod vmtrace;
 
 use std::collections::HashSet;
 use std::io::IsTerminal;
