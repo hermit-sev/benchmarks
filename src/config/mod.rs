@@ -37,6 +37,7 @@ pub struct Config {
     pub crates: IndexMap<String, Crate>,
     pub linux_kernels: IndexMap<String, LinuxKernel>,
     pub libhermit: IndexMap<String, Libhermit>,
+    pub firmwares: IndexMap<String, Firmware>,
     pub custom: IndexMap<String, Custom>,
     /// Keyed by flavor ID (`hermit.uhyve`).
     pub flavors: IndexMap<String, Flavor>,
@@ -128,6 +129,13 @@ impl KernelOutput {
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Libhermit {
     pub features: Vec<String>,
+}
+
+/// rust-hypervisor-firmware checkout, built with `cargo b` into `sev-fw.bin`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Firmware {
+    pub path: PathBuf,
 }
 
 /// Artifact with a hand-written recipe. `command` may use `{output}` (the artifact's
@@ -413,6 +421,7 @@ struct GlobalFile {
     crates: IndexMap<String, Crate>,
     linux_kernels: IndexMap<String, LinuxKernel>,
     libhermit: IndexMap<String, Libhermit>,
+    firmwares: IndexMap<String, Firmware>,
     custom: IndexMap<String, Custom>,
     flavors: IndexMap<String, FlavorGroup>,
     hypervisors: IndexMap<String, HypervisorEntry>,
@@ -584,6 +593,7 @@ impl Config {
             crates: global.crates,
             linux_kernels: global.linux_kernels,
             libhermit: global.libhermit,
+            firmwares: global.firmwares,
             custom: global.custom,
             flavors,
             hypervisors,
@@ -774,6 +784,7 @@ impl Config {
             "crate" => self.crates.contains_key(name),
             "custom" => self.custom.contains_key(name),
             "libhermit" => self.libhermit.contains_key(name),
+            "firmware" => self.firmwares.contains_key(name),
             "linux-kernel" => name.split_once('.').is_some_and(|(kernel, output)| {
                 self.linux_kernels
                     .get(kernel)

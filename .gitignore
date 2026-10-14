@@ -3,7 +3,6 @@ benchmarks/target
 /build/
 /results/
 cloud-hypervisor-static
-firecracker
 firecracker-tools
 .rust-std-hermit-*installed
 hermit-loader

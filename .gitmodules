@@ -18,3 +18,11 @@
 [submodule "valkey/valkey"]
 	path = benchmarks/valkey/valkey
 	url = git@github.com:hermit-sev/valkey.git
+[submodule "firecracker/snp-fw"]
+	path = firecracker/snp-fw
+	url = git@github.com:hermit-sev/rust-hypervisor-firmware.git
+	branch = sev-snp
+[submodule "firecracker/snp-fw-directboot"]
+	path = firecracker/snp-fw-directboot
+	url = git@github.com:hermit-sev/rust-hypervisor-firmware.git
+	branch = sev-snp-directboot

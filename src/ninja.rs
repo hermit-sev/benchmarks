@@ -13,8 +13,8 @@ use indexmap::IndexMap;
 use crate::cli;
 use crate::config::paths;
 use crate::config::{
-    App, AppKind, ArtifactArg, Config, Crate, Custom, Download, Flavor, HashOf, HashTool, Image,
-    ImageKind, KernelJobs, Libhermit, LinuxKernel, Toolchain, IMAGE_PLACEHOLDER,
+    App, AppKind, ArtifactArg, Config, Crate, Custom, Download, Firmware, Flavor, HashOf, HashTool,
+    Image, ImageKind, KernelJobs, Libhermit, LinuxKernel, Toolchain, IMAGE_PLACEHOLDER,
 };
 
 const NINJA_FILE: &str = "build/build.ninja";
@@ -49,6 +49,7 @@ impl Ninja {
         ninja.add_section(config, &config.crates);
         ninja.add_section(config, &config.linux_kernels);
         ninja.add_section(config, &config.libhermit);
+        ninja.add_section(config, &config.firmwares);
         ninja.add_section(config, &config.custom);
         ninja.add_section(config, &config.apps);
         ninja
@@ -284,6 +285,22 @@ impl Buildable for Libhermit {
             vars: vec![
                 ("dir", display(&config.root.join(HERMIT_KERNEL_DIR))),
                 ("features", self.features.join(",")),
+                ("abs_out", display(&config.root.join(&out))),
+            ],
+            outputs: vec![out],
+            ..Default::default()
+        }]
+    }
+}
+
+impl Buildable for Firmware {
+    fn statements(&self, name: &str, config: &Config) -> Vec<BuildStatement> {
+        let out = artifact(config, &format!("firmware.{name}"));
+        vec![BuildStatement {
+            rule: "firmware",
+            implicit: vec![PathBuf::from(FORCE)],
+            vars: vec![
+                ("dir", display(&config.root.join(&self.path))),
                 ("abs_out", display(&config.root.join(&out))),
             ],
             outputs: vec![out],

@@ -67,6 +67,15 @@ rule libhermit
   pool = cargo
   description = libhermit $out
 
+# Builds a rust-hypervisor-firmware checkout into a raw binary. Always runs (FORCE).
+# Needs cargo-binutils on the host.
+# Variables: dir (absolute checkout dir), abs_out.
+rule firmware
+  command = cd $dir && cargo b &&(cmp -s sev-fw.bin $abs_out || cp sev-fw.bin $abs_out)
+  restat = 1
+  pool = cargo
+  description = firmware $out
+
 # Rust apps share the target dir of the benchmarks workspace. cargo runs inside
 # the app dir to pick up benchmarks/rust-toolchain.toml, then the binary is copied out,
 # but only if it changed (restat keeps dependents from rebuilding).

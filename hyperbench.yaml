@@ -7,8 +7,6 @@
 downloads:
   firecracker:        {url: "https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.3/firecracker", exec: true}
   kernel-hasher:      {url: "https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.28/kernel-hasher", exec: true}
-  snp-fw:             {url: "https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw.bin"}
-  snp-fw-directboot:  {url: "https://github.com/hermit-sev/rust-hypervisor-firmware/releases/download/2026.09.28-1/snp-fw-directboot.bin"}
   hermit-loader:      {url: "https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64"}
   ubuntu-base:        {url: "https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img"}
   ubuntu-vmlinuz:     {url: "https://cloud-images.ubuntu.com/noble/20260926/unpacked/noble-server-cloudimg-amd64-vmlinuz-generic"}
@@ -69,6 +67,11 @@ libhermit:
   # Linux boot protocol (SEVeriFast direct boot), MMIO virtio (linux-boot excludes pci).
   severifast:
     features: [linux-boot, amd-sev, newlib, mman, fsgsbase, kernel-stack, tcp, virtio-net]
+
+# rust-hypervisor-firmware submodules for SEVeriFast, built with `cargo b`.
+firmwares:
+  snp-fw:             {path: firecracker/snp-fw}
+  snp-fw-directboot:  {path: firecracker/snp-fw-directboot}
 
 # Artifacts with a hand-written recipe. `{output}` is build/<name>.
 custom:
@@ -209,7 +212,7 @@ hypervisors:
         image: {kind: elf, flavor: hermit.severifast, arg: hermit-image}
         artifacts:
           kernel-hash: {hash: kernel-hasher, of: "{image}"}
-          loader: download.snp-fw-directboot
+          loader: firmware.snp-fw-directboot
         requires: [sev-snp]
         sev: true
 
@@ -237,7 +240,7 @@ hypervisors:
           kernel: linux-kernel.sev.bzimage
           kernel-hash: {hash: kernel-hasher, of: linux-kernel.sev.bzimage}
           initrd-hash: {hash: sha256-raw, of: "{image}"}
-          loader: download.snp-fw
+          loader: firmware.snp-fw
         provides: [app-folder]
         requires: [sev-snp]
         sev: true
@@ -250,7 +253,7 @@ hypervisors:
           kernel: linux-kernel.sev.vmlinux
           kernel-hash: {hash: kernel-hasher, of: linux-kernel.sev.vmlinux}
           initrd-hash: {hash: sha256-raw, of: "{image}"}
-          loader: download.snp-fw-directboot
+          loader: firmware.snp-fw-directboot
         provides: [app-folder]
         requires: [sev-snp]
         sev: true
