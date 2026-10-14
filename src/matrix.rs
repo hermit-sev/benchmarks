@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{bail, Result};
 use clap::ValueEnum;
@@ -82,6 +83,7 @@ impl Entry<'_> {
             benchmark: BenchmarkKind::from_str(self.benchmark, false)
                 .map_err(anyhow::Error::msg)?,
             iterations: benchmark.iterations,
+            measurement_time: benchmark.measurement_time.map(Duration::from_secs),
             memory_mib,
             cpus: benchmark.cpus.clone(),
             out_file: paths::result_path(&self.id),

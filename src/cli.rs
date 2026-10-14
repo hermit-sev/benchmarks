@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use anyhow::{bail, Result};
 
@@ -99,6 +100,7 @@ pub struct RunArgs {
     pub platform: String,
     pub benchmark: BenchmarkKind,
     pub iterations: usize,
+    pub measurement_time: Option<Duration>,
     pub memory_mib: Vec<u32>,
     pub cpus: Vec<usize>,
     pub out_file: PathBuf,
@@ -128,6 +130,7 @@ pub struct BenchArgs {
     pub platform: String,
     pub benchmark: BenchmarkKind,
     pub iterations: usize,
+    pub measurement_time: Option<Duration>,
     pub hermit_image: Option<PathBuf>,
     pub gramine_executable: Option<PathBuf>,
     pub loader: Option<PathBuf>,
@@ -150,6 +153,7 @@ impl BenchArgs {
             platform: run.platform.clone(),
             benchmark: run.benchmark,
             iterations: run.iterations,
+            measurement_time: run.measurement_time,
             hermit_image: run.hermit_image.clone(),
             loader: run.loader.clone(),
             disk: run.disk.clone(),

@@ -14,7 +14,7 @@ use super::{connect_retry_timeout, Benchmark, HERMIT_IP};
 
 const BENCH_PORT: u16 = 9975;
 const MSG_BYTES: usize = 1;
-const MEASUREMENT_TIME: Duration = Duration::from_secs(15);
+const DEFAULT_MEASUREMENT_TIME: Duration = Duration::from_secs(15);
 const SMOKE_ROUNDS: usize = 100;
 
 /// TCP round-trip latency between host and a guest echo server. Criterion
@@ -65,7 +65,12 @@ impl Benchmark for NetworkLatency {
                 .map(|_| round_trip(&mut stream))
                 .collect::<Result<Vec<_>>>()?]
         } else {
-            measure_batches(&name, args.iterations, &mut stream)
+            measure_batches(
+                &name,
+                args.iterations,
+                args.measurement_time.unwrap_or(DEFAULT_MEASUREMENT_TIME),
+                &mut stream,
+            )
         };
 
         stream
@@ -99,11 +104,16 @@ impl Benchmark for NetworkLatency {
 /// Lets Criterion run round trips over `stream` and returns the individual
 /// round-trip times in seconds, one batch per Criterion sample. Warmup round
 /// trips are not included.
-fn measure_batches(name: &str, sample_size: usize, stream: &mut TcpStream) -> Vec<Vec<f64>> {
+fn measure_batches(
+    name: &str,
+    sample_size: usize,
+    measurement_time: Duration,
+    stream: &mut TcpStream,
+) -> Vec<Vec<f64>> {
     let mut batches: Vec<Vec<f64>> = Vec::new();
     let mut criterion = Criterion::default()
         .sample_size(sample_size)
-        .measurement_time(MEASUREMENT_TIME)
+        .measurement_time(measurement_time)
         .without_plots();
 
     criterion.bench_function(name, |bencher| {

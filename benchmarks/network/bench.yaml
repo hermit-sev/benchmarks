@@ -24,5 +24,6 @@ benchmarks:
     iterations: 25
     timeout: 300
     memory-mib: 256
+    measurement-time: 20
     cpus: 1
     network: true

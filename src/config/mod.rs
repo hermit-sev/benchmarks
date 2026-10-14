@@ -342,6 +342,9 @@ pub struct Benchmark {
     pub iterations: usize,
     /// Seconds.
     pub timeout: u64,
+    /// Criterion measurement time in seconds; only used by `network-latency`.
+    #[serde(default)]
+    pub measurement_time: Option<u64>,
     /// Guest memory; a list runs each size.
     #[serde(deserialize_with = "one_or_many")]
     pub memory_mib: Vec<u32>,
