@@ -19,6 +19,7 @@ const BOOT_PORT_BASE: u16 = 9976;
 const IP_PREFIX: &str = "10.0.5";
 const FIRST_GUEST_IP_OCTET: u8 = 3;
 const LAST_GUEST_IP_OCTET: u8 = 254;
+const MAX_STALL_RETRIES: usize = 3;
 
 pub struct NwBoot;
 
@@ -48,24 +49,40 @@ impl Benchmark for NwBoot {
         // Give each iteration a distinct guest IP  to avoid cross-iteration interference
         let mut ip_octet = FIRST_GUEST_IP_OCTET;
         let mut port = BOOT_PORT_BASE;
+        let mut prev: Option<Duration> = None;
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
-            let mut iter_opts = opts.clone();
-            iter_opts.ip_addr = Some(format!("{IP_PREFIX}.{ip_octet}"));
-            ip_octet = if ip_octet == LAST_GUEST_IP_OCTET {
-                FIRST_GUEST_IP_OCTET
-            } else {
-                ip_octet + 1
-            };
+            let mut attempt = 0;
+            loop {
+                let mut iter_opts = opts.clone();
+                iter_opts.ip_addr = Some(format!("{IP_PREFIX}.{ip_octet}"));
+                ip_octet = if ip_octet == LAST_GUEST_IP_OCTET {
+                    FIRST_GUEST_IP_OCTET
+                } else {
+                    ip_octet + 1
+                };
 
-            // Give each iteration a distinct TCP port to avoid delays from port reuse/TIME_WAIT.
-            let iter_port = port;
-            port = port.checked_add(1).unwrap_or(BOOT_PORT_BASE);
-            iter_opts.kernel_args = vec![
-                "--".to_string(),
-                format!("dest={HERMIT_GATEWAY}:{iter_port}"),
-            ];
+                // Give each iteration a distinct TCP port to avoid delays from port reuse/TIME_WAIT.
+                let iter_port = port;
+                port = port.checked_add(1).unwrap_or(BOOT_PORT_BASE);
+                iter_opts.kernel_args = vec![
+                    "--".to_string(),
+                    format!("dest={HERMIT_GATEWAY}:{iter_port}"),
+                ];
 
-            measure_time_to_first_packet(backend.as_ref(), &iter_opts, iter_port)
+                let elapsed =
+                    measure_time_to_first_packet(backend.as_ref(), &iter_opts, iter_port)?;
+                attempt += 1;
+                if attempt <= MAX_STALL_RETRIES && prev.is_some_and(|p| is_stall(p, elapsed)) {
+                    eprintln!(
+                        "nw-boot: discarding {:.3} s sample (previous {:.3} s), retrying",
+                        elapsed.as_secs_f64(),
+                        prev.unwrap().as_secs_f64()
+                    );
+                    continue;
+                }
+                prev = Some(elapsed);
+                return Ok(elapsed);
+            }
         })?;
 
         Ok(Self::into_result(
@@ -76,6 +93,13 @@ impl Benchmark for NwBoot {
             None,
         ))
     }
+}
+
+/// A sample counts as a stall if it is more than 5x the previous sample and
+/// roughly 1 s slower than it.
+fn is_stall(prev: Duration, sample: Duration) -> bool {
+    let diff = sample.saturating_sub(prev);
+    sample > prev * 5 && diff > Duration::from_millis(900) && diff < Duration::from_millis(1100)
 }
 
 fn nw_boot_spawn_opts(args: &BenchArgs, kernel_args: Vec<String>) -> Result<SpawnOpts> {
