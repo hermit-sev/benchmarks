@@ -82,10 +82,7 @@ fn main() -> anyhow::Result<()> {
             // Build a list of benchmarks to run
             let entries = runnable_entries(&config, &filters, missing)?;
 
-            // Runs whose artifacts failed to build fail on their own, so the others still run.
-            if let Err(error) = build_artifacts(&config, &entries) {
-                eprintln!("warning: {error:#}");
-            }
+            build_artifacts(&config, &entries)?;
 
             // Actually run the benchmarks
             let outcomes = runner::run_all(&config, &entries)?;
