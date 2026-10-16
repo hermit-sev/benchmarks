@@ -465,7 +465,10 @@ pub(crate) fn minimal_linux_boot_args_microvm(opts: &SpawnOpts) -> String {
 
 fn minimal_linux_boot_args_with_reboot(opts: &SpawnOpts, reboot: &str) -> String {
     let base = format!("console=ttyS0 earlyprintk=ttyS0 reboot={reboot} panic=-1 selinux=0");
-    let mut args = vec![base];
+    // Poll in the guest instead of halting / waiting for interrupts, as each
+    // exit is expensive (especially under SEV-SNP).
+    let polling = "cpuidle_haltpoll.force=1 sysctl.net.core.busy_poll=50 sysctl.net.core.busy_read=50";
+    let mut args = vec![base, polling.to_string()];
     if let Some(ip) = &opts.ip_addr {
         args.push(format!("ARG1={ip}"));
         args.push("net.ifnames=0".into());
