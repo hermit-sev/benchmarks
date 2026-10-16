@@ -8,8 +8,8 @@ app:
 
 benchmarks:
   - name: valkey
-    iterations: 1
-    timeout: 120
+    iterations: 5
+    timeout: 600
     memory-mib: 2048
     cpus: 1
     network: true

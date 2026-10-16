@@ -1,4 +1,5 @@
 use crate::cli::BenchArgs;
+use crate::hypervisor::{from_platform, SpawnOpts};
 use crate::result::BenchmarkResult;
 use anyhow::{Context, Result};
 use clap::ValueEnum;
@@ -50,6 +51,29 @@ pub fn connect_retry_timeout(
     Err(last_err.expect("attempts > 0")).with_context(|| {
         format!("connect to {peer_addr} after {attempts} attempts of {attempt_timeout:?}")
     })
+}
+
+/// Boots a fresh guest from `opts` for each iteration, waits until it
+/// accepts connections on `port`, runs `measure` with the guest's `ip:port` and stops it.
+pub fn measure_per_boot<T>(
+    args: &BenchArgs,
+    opts: &SpawnOpts,
+    port: u16,
+    mut measure: impl FnMut(&str) -> Result<T>,
+) -> Result<Vec<T>> {
+    let iterations = if crate::cli::smoke() { 1 } else { args.iterations };
+    let addr = format!("{HERMIT_IP}:{port}");
+    (0..iterations)
+        .map(|_| {
+            let backend = from_platform(args.platform()?, opts)?;
+            let spawned = backend.spawn_guest(opts)?;
+            // Distro guests boot systemd before the server comes up, so allow up to a minute.
+            let result = connect_retry_timeout(&addr, Duration::from_secs(5), 12)
+                .and_then(|_| measure(&addr));
+            spawned.vm.kill()?;
+            result
+        })
+        .collect()
 }
 
 pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {

@@ -1,13 +1,13 @@
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use indexmap::IndexMap;
 
 use crate::cli::BenchArgs;
-use crate::hypervisor::{from_platform, GuestImage, NetworkConfig, Platform, SpawnOpts};
+use crate::hypervisor::{GuestImage, NetworkConfig, Platform, SpawnOpts};
 use crate::result::BenchmarkResult;
 
-use super::{connect_retry_timeout, HERMIT_IP, TAP_NAME};
+use super::{measure_per_boot, HERMIT_IP, TAP_NAME};
 
 const PORT: u16 = 6379;
 const CLIENT_BIN: &str = "build/apps/valkey/valkey-benchmark/bin/valkey-benchmark";
@@ -23,19 +23,29 @@ impl Valkey {
         "valkey"
     }
 
+    /// Boots a fresh guest for each iteration (one in smoke mode) and measures it once.
     pub fn run(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
-        let platform = args.platform()?;
         let opts = valkey_spawn_opts(args)?;
-        let backend = from_platform(platform, &opts)?;
+        let boots = measure_per_boot(args, &opts, PORT, |_| run_valkey_benchmark(args))?;
 
-        let spawned = backend.spawn_guest(&opts)?;
-        let addr = format!("{HERMIT_IP}:{PORT}");
-        // Alma guests boot systemd before valkey comes up, so allow up to a minute.
-        let result = connect_retry_timeout(&addr, Duration::from_secs(5), 12)
-            .and_then(|_| run_valkey_benchmark(args));
-        spawned.vm.kill()?;
+        let mut samples: IndexMap<String, Vec<f64>> = IndexMap::new();
+        for (test, rps) in boots.iter().flatten() {
+            samples.entry(test.clone()).or_default().push(*rps);
+        }
 
-        result
+        Ok(samples
+            .into_iter()
+            .map(|(test, samples)| {
+                BenchmarkResult::from_samples(
+                    format!("{}-{}", Self::slug(), test.to_lowercase()),
+                    args.platform.clone(),
+                    "requests/s",
+                    boots.len(),
+                    samples,
+                    Some(args.concurrency),
+                )
+            })
+            .collect())
     }
 }
 
@@ -45,7 +55,8 @@ struct ValkeyBenchmarkRecord {
     rps: f64,
 }
 
-fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
+/// Returns requests/s per test.
+fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<(String, f64)>> {
     println!(
         "[valkey] {CLIENT_BIN} -h {HERMIT_IP} -p {PORT} -c {} -n {REQUESTS} -P {PIPELINE} -t {TESTS} --csv",
         args.concurrency
@@ -75,14 +86,7 @@ fn run_valkey_benchmark(args: &BenchArgs) -> Result<Vec<BenchmarkResult>> {
             let record =
                 record.with_context(|| format!("parse valkey-benchmark csv:\n{stdout}"))?;
             println!("[valkey] {}: {} requests/s", record.test, record.rps);
-            Ok(BenchmarkResult::from_samples(
-                format!("{}-{}", Valkey::slug(), record.test.to_lowercase()),
-                args.platform.clone(),
-                "requests/s",
-                1,
-                vec![record.rps],
-                Some(args.concurrency),
-            ))
+            Ok((record.test, record.rps))
         })
         .collect::<Result<Vec<_>>>()?;
     if results.is_empty() {

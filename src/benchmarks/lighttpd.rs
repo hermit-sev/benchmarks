@@ -1,15 +1,12 @@
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 
 use crate::cli::BenchArgs;
-use crate::hypervisor::{
-    from_platform, AppFolderMount, GuestImage, NetworkConfig, Platform, SpawnOpts,
-};
+use crate::hypervisor::{AppFolderMount, GuestImage, NetworkConfig, Platform, SpawnOpts};
 use crate::result::BenchmarkResult;
 
-use super::{connect_retry_timeout, Benchmark, HERMIT_IP, TAP_NAME};
+use super::{measure_per_boot, Benchmark, HERMIT_IP, TAP_NAME};
 
 const PORT: u16 = 9975;
 const WRK_CONNECTIONS: usize = 128;
@@ -40,22 +37,21 @@ impl Benchmark for Lighttpd10k {
     }
 }
 
+/// Boots a fresh guest for each iteration (one in smoke mode) and measures it once.
 fn run_lighttpd<B: Benchmark>(args: &BenchArgs, size: &str) -> Result<BenchmarkResult> {
-    let platform = args.platform()?;
     let opts = lighttpd_spawn_opts(args)?;
-    let backend = from_platform(platform, &opts)?;
+    let samples = measure_per_boot(args, &opts, PORT, |addr| run_wrk(args, addr, size))?;
 
-    let spawned = backend.spawn_guest(&opts)?;
-    let addr = format!("{HERMIT_IP}:{PORT}");
-    // Alma guests boot systemd before lighttpd comes up, so allow up to a minute.
-    let result = connect_retry_timeout(&addr, Duration::from_secs(5), 12)
-        .and_then(|_| run_wrk::<B>(args, &addr, size));
-    spawned.vm.kill()?;
-
-    result
+    Ok(B::into_result(
+        args.platform.clone(),
+        "requests/s",
+        samples.len(),
+        samples,
+        Some(args.concurrency),
+    ))
 }
 
-fn run_wrk<B: Benchmark>(args: &BenchArgs, addr: &str, size: &str) -> Result<BenchmarkResult> {
+fn run_wrk(args: &BenchArgs, addr: &str, size: &str) -> Result<f64> {
     let url = format!("http://{addr}/test{size}.html");
     // warmup
     wrk(&url, args.concurrency, WRK_WARMUP_DURATION)?;
@@ -63,13 +59,7 @@ fn run_wrk<B: Benchmark>(args: &BenchArgs, addr: &str, size: &str) -> Result<Ben
     let requests_per_sec = wrk(&url, args.concurrency, WRK_DURATION)?;
     println!("[lighttpd] {requests_per_sec} requests/s");
 
-    Ok(B::into_result(
-        args.platform.clone(),
-        "requests/s",
-        1,
-        vec![requests_per_sec],
-        Some(args.concurrency),
-    ))
+    Ok(requests_per_sec)
 }
 
 /// Runs wrk against `url` and returns the measured requests/s.
