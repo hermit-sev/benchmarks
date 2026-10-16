@@ -151,6 +151,7 @@ flavors:
 hypervisors:
   uhyve:
     bin: crate.uhyve
+    post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", wrk, valkey-benchmark]
     platforms:
       hermit:
         harness-platform: uhyve-hermit
@@ -171,6 +172,7 @@ hypervisors:
         default: false
 
   qemu:                                     # qemu-system-x86_64 from PATH
+    post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", wrk, valkey-benchmark]
     platforms:
       hermit:
         harness-platform: qemu-hermit
@@ -189,6 +191,7 @@ hypervisors:
         min-memory-mib: 256                 # distro kernel + initramfs OOM below this
 
   qemu-microvm:                             # qemu-system-x86_64 -M microvm
+    post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", wrk, valkey-benchmark]
     platforms:
       hermit:
         harness-platform: qemu-microvm-hermit
@@ -203,7 +206,7 @@ hypervisors:
 
   firecracker:
     bin: download.firecracker
-    post-run: [scripts/kill-leftover.sh, firecracker, "{run-id}", "{out-dir}/leftover-processes.log"]
+    post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", firecracker, wrk, valkey-benchmark]
     platforms:
       hermit:
         harness-platform: firecracker-hermit
@@ -262,6 +265,7 @@ hypervisors:
         sev: true
 
   gramine:
+    post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", wrk, valkey-benchmark]
     platforms:
       linux.tdx:
         harness-platform: gramine-tdx
