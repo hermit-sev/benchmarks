@@ -18,6 +18,7 @@ const TAP_NAME: &str = "tap10";
 const BOOT_PORT_BASE: u16 = 9976;
 const IP_PREFIX: &str = "10.0.5";
 const FIRST_GUEST_IP_OCTET: u8 = 3;
+const LAST_GUEST_IP_OCTET: u8 = 254;
 
 pub struct NwBoot;
 
@@ -50,12 +51,15 @@ impl Benchmark for NwBoot {
         let samples = criterion_runner::measure_time(&name, args.iterations, || {
             let mut iter_opts = opts.clone();
             iter_opts.ip_addr = Some(format!("{IP_PREFIX}.{ip_octet}"));
-            ip_octet = ip_octet.wrapping_add(1);
-            ip_octet = ip_octet.max(FIRST_GUEST_IP_OCTET);
+            ip_octet = if ip_octet == LAST_GUEST_IP_OCTET {
+                FIRST_GUEST_IP_OCTET
+            } else {
+                ip_octet + 1
+            };
 
             // Give each iteration a distinct TCP port to avoid delays from port reuse/TIME_WAIT.
             let iter_port = port;
-            port = port.wrapping_add(1);
+            port = port.checked_add(1).unwrap_or(BOOT_PORT_BASE);
             iter_opts.kernel_args = vec![
                 "--".to_string(),
                 format!("dest={HERMIT_GATEWAY}:{iter_port}"),
