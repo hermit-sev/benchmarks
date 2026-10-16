@@ -32,4 +32,5 @@ COPY --from=numpy_builder /linux-numpy/build-linux/installed/numpy /python-root/
 # libpython/numpy are linked statically; the interpreter still uses glibc dynamically.
 # Point at the standard RHEL/Alma loader path so guests do not need bundled dynlibs.
 RUN apt-get update && apt-get install -y patchelf \
+	&& strip /python-root/bin/python3.11 \
 	&& patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 /python-root/bin/python3.11

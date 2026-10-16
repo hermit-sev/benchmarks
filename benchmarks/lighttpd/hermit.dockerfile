@@ -12,7 +12,7 @@ COPY ${LIBHERMIT} /hermit/libhermit.a
 RUN cmake -C /src/options.cmake --toolchain /src/hermit.cmake -S /src/lighttpd1.4 -B /build \
 	&& cmake --build /build --target lighttpd -j"$(nproc)"
 COPY lighttpd.conf test100.html test10k.html /src/
-RUN install -Dm755 /build/build/lighttpd /lighttpd-root/bin/lighttpd \
+RUN install -Dm755 -s --strip-program=x86_64-hermit-strip /build/build/lighttpd /lighttpd-root/bin/lighttpd \
 	&& install -Dm644 /src/lighttpd.conf /lighttpd-root/lighttpd.conf \
 	&& install -Dm644 /src/test100.html /lighttpd-root/lighttpd1.4/test100.html \
 	&& install -Dm644 /src/test10k.html /lighttpd-root/lighttpd1.4/test10k.html

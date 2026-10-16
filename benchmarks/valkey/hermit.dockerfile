@@ -15,4 +15,4 @@ ADD $LIBHERMIT /hermit/libhermit.a
 
 RUN make distclean
 RUN make valkey-server MALLOC=libc
-RUN install -Dm755 src/valkey-server /valkey-root/bin/valkey-server
+RUN install -Dm755 -s --strip-program=x86_64-hermit-strip src/valkey-server /valkey-root/bin/valkey-server

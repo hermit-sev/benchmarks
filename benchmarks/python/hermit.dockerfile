@@ -30,5 +30,6 @@ COPY ${LIBHERMIT} /python/libhermit.a
 ARG PYTHON_VARIANT
 RUN ./configure-variant.sh ${PYTHON_VARIANT} \
     && cat Modules_Setup_ext >> /python/Modules/Setup \
-    && make -j && make install -j
+    && make -j && make install -j \
+    && x86_64-hermit-strip /python-root/bin/python3.11
 COPY --from=hermit_numpy_builder /hermit-numpy/build-hermit/installed/numpy /python-root/lib/python3.11/site-packages/numpy
