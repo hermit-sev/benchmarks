@@ -187,6 +187,9 @@ fn run_benchmark(args: &RunArgs) -> anyhow::Result<()> {
         }
     }
 
+    if cli::smoke() {
+        return Ok(());
+    }
     result::export(&results, &args.out_file)
         .with_context(|| format!("export results to {}", args.out_file.display()))?;
     println!("wrote {}", args.out_file.display());
