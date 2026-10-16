@@ -1,11 +1,10 @@
 # Global hyperbench configuration. Machine-specific settings live in machine.yaml.
 #
-# Artifacts are referenced as `<section>.<name>[.<output>]`, e.g. `download.firecracker`,
+# Artifacts are referenced as `<section>.<name>[.<output>]`, e.g. `download.kernel-hasher`,
 # `crate.uhyve`, `linux-kernel.sev.bzimage`, `custom.gramine-tdx`.
 # Placeholders: {app}, {flavor}, {image}, {run-id}, {out-dir}.
 
 downloads:
-  firecracker:        {url: "https://github.com/hermit-sev/firecracker/releases/download/v1.17.0-sev.3/firecracker", exec: true}
   kernel-hasher:      {url: "https://github.com/hermit-sev/severifast-kernel-hasher/releases/download/2026.09.28/kernel-hasher", exec: true}
   hermit-loader:      {url: "https://github.com/hermit-os/loader/releases/download/v0.5.6/hermit-loader-x86_64"}
   ubuntu-base:        {url: "https://cloud-images.ubuntu.com/noble/20260926/noble-server-cloudimg-amd64.img"}
@@ -75,6 +74,10 @@ libhermit:
 firmwares:
   snp-fw:             {path: firecracker/snp-fw}
   snp-fw-directboot:  {path: firecracker/snp-fw-directboot}
+
+# Firecracker checkouts, built in firecracker's dev container (`tools/devtool build --release`, musl).
+firecrackers:
+  firecracker:        {path: firecracker/firecracker-src}
 
 # Artifacts with a hand-written recipe. `{output}` is build/<name>.
 custom:
@@ -205,7 +208,7 @@ hypervisors:
         provides: [app-folder]
 
   firecracker:
-    bin: download.firecracker
+    bin: firecracker.firecracker
     post-run: [scripts/kill-leftover.sh, "{run-id}", "{out-dir}/leftover-processes.log", firecracker, wrk, valkey-benchmark]
     platforms:
       hermit:

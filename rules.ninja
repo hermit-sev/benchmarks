@@ -77,6 +77,18 @@ rule firmware
   pool = cargo
   description = firmware $out
 
+# Builds a firecracker checkout in its dev container (`tools/devtool build`, needs
+# docker). The chown undoes the root ownership the build dir gets under sudo.
+# cargo's dep-info file holds container paths, so sed maps them to the host paths
+# (checkout and the cargo registries devtool mounts) for ninja's depfile.
+# Variables: dir (absolute checkout dir), abs_out, sudo (`sudo` or empty).
+rule firecracker
+  command = cd $dir && $sudo tools/devtool build --release && $sudo chown -R $$(id -u):$$(id -g) build && (cmp -s build/cargo_target/x86_64-unknown-linux-musl/release/firecracker $abs_out || cp build/cargo_target/x86_64-unknown-linux-musl/release/firecracker $abs_out) && sed -e 's#^[^:]*:#$out:#' -e 's# /firecracker/# $dir/#g' -e 's# /usr/local/rust/registry/# $dir/build/cargo_registry/#g' -e 's# /usr/local/rust/git/# $dir/build/cargo_git_registry/#g' build/cargo_target/x86_64-unknown-linux-musl/release/firecracker.d > $abs_out.d
+  depfile = $out.d
+  restat = 1
+  pool = cargo
+  description = firecracker $out
+
 # Rust apps share the target dir of the benchmarks workspace. cargo runs inside
 # the app dir to pick up benchmarks/rust-toolchain.toml, then the binary is copied out,
 # but only if it changed (restat keeps dependents from rebuilding).

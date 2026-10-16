@@ -38,6 +38,7 @@ pub struct Config {
     pub linux_kernels: IndexMap<String, LinuxKernel>,
     pub libhermit: IndexMap<String, Libhermit>,
     pub firmwares: IndexMap<String, Firmware>,
+    pub firecrackers: IndexMap<String, Firecracker>,
     pub custom: IndexMap<String, Custom>,
     /// Keyed by flavor ID (`hermit.uhyve`).
     pub flavors: IndexMap<String, Flavor>,
@@ -138,6 +139,13 @@ pub struct Libhermit {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Firmware {
+    pub path: PathBuf,
+}
+
+/// Firecracker checkout, built in its dev container with `tools/devtool build --release`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Firecracker {
     pub path: PathBuf,
 }
 
@@ -428,6 +436,7 @@ struct GlobalFile {
     linux_kernels: IndexMap<String, LinuxKernel>,
     libhermit: IndexMap<String, Libhermit>,
     firmwares: IndexMap<String, Firmware>,
+    firecrackers: IndexMap<String, Firecracker>,
     custom: IndexMap<String, Custom>,
     flavors: IndexMap<String, FlavorGroup>,
     hypervisors: IndexMap<String, HypervisorEntry>,
@@ -600,6 +609,7 @@ impl Config {
             linux_kernels: global.linux_kernels,
             libhermit: global.libhermit,
             firmwares: global.firmwares,
+            firecrackers: global.firecrackers,
             custom: global.custom,
             flavors,
             hypervisors,
@@ -797,6 +807,7 @@ impl Config {
             "custom" => self.custom.contains_key(name),
             "libhermit" => self.libhermit.contains_key(name),
             "firmware" => self.firmwares.contains_key(name),
+            "firecracker" => self.firecrackers.contains_key(name),
             "linux-kernel" => name.split_once('.').is_some_and(|(kernel, output)| {
                 self.linux_kernels
                     .get(kernel)

@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use crate::cli;
 use crate::config::paths;
 use crate::config::{
-    App, AppKind, ArtifactArg, Config, Crate, Custom, Download, Firmware, Flavor, HashOf, HashTool,
+    App, AppKind, ArtifactArg, Config, Crate, Custom, Download, Firecracker, Firmware, Flavor, HashOf, HashTool,
     Image, ImageKind, KernelJobs, Libhermit, LinuxKernel, Toolchain, IMAGE_PLACEHOLDER,
 };
 
@@ -50,6 +50,7 @@ impl Ninja {
         ninja.add_section(config, &config.linux_kernels);
         ninja.add_section(config, &config.libhermit);
         ninja.add_section(config, &config.firmwares);
+        ninja.add_section(config, &config.firecrackers);
         ninja.add_section(config, &config.custom);
         ninja.add_section(config, &config.apps);
         ninja
@@ -304,6 +305,26 @@ impl Buildable for Firmware {
             vars: vec![
                 ("dir", display(&config.root.join(&self.path))),
                 ("abs_out", display(&config.root.join(&out))),
+            ],
+            outputs: vec![out],
+            ..Default::default()
+        }]
+    }
+}
+
+impl Buildable for Firecracker {
+    fn statements(&self, name: &str, config: &Config) -> Vec<BuildStatement> {
+        let out = artifact(config, &format!("firecracker.{name}"));
+        vec![BuildStatement {
+            rule: "firecracker",
+            implicit: ["Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"]
+                .iter()
+                .map(|file| self.path.join(file))
+                .collect(),
+            vars: vec![
+                ("dir", display(&config.root.join(&self.path))),
+                ("abs_out", display(&config.root.join(&out))),
+                ("sudo", if config.machine.sudo { "sudo" } else { "" }.to_string()),
             ],
             outputs: vec![out],
             ..Default::default()

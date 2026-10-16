@@ -26,3 +26,7 @@
 	path = firecracker/snp-fw-directboot
 	url = git@github.com:hermit-sev/rust-hypervisor-firmware.git
 	branch = sev-snp-directboot
+[submodule "firecracker/firecracker-src"]
+	path = firecracker/firecracker-src
+	url = git@github.com:hermit-sev/firecracker.git
+	branch = v1.17.0-sev

@@ -32,6 +32,7 @@ pub fn artifact_path(crates: &IndexMap<String, Crate>, reference: &str) -> PathB
         "custom" => build.join(name),
         "libhermit" => build.join("libhermit").join(name).join("libhermit.a"),
         "firmware" => build.join("firmware").join(format!("{name}.bin")),
+        "firecracker" => build.join("firecracker").join(name),
         "linux-kernel" => {
             let (kernel, output) = name
                 .split_once('.')
